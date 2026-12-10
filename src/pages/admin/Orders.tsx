@@ -1,0 +1,101 @@
+import { useState } from 'react'
+import { OrderStatusBadge } from '@/components/OrderStatusBadge'
+import { Card } from '@/components/ui/card'
+import { NativeSelect } from '@/components/ui/input'
+import { getOrders, orderStatuses, updateOrderStatus, type Order, type OrderStatus } from '@/lib/orders'
+import { cn, formatDate, formatNaira } from '@/lib/utils'
+
+export default function AdminOrders() {
+  const [orders, setOrders] = useState<Order[]>(getOrders)
+  const [filter, setFilter] = useState<OrderStatus | 'All'>('All')
+
+  function changeStatus(id: string, status: OrderStatus) {
+    updateOrderStatus(id, status)
+    setOrders(getOrders())
+  }
+
+  const shown = filter === 'All' ? orders : orders.filter((o) => o.status === filter)
+
+  return (
+    <div className="space-y-6">
+      <div>
+        <h1 className="font-display text-[22px] xl:text-[30px] md:text-[26px] font-extrabold tracking-[-0.04em]">Orders</h1>
+        <p className="mt-1 text-muted-foreground">{orders.length} orders in total.</p>
+      </div>
+
+      <div
+        className="no-scrollbar flex w-fit max-w-full gap-0.5 overflow-x-auto rounded-full bg-black/[0.06] p-1"
+        role="group"
+        aria-label="Filter by status"
+      >
+        {(['All', ...orderStatuses] as const).map((s) => (
+          <button
+            key={s}
+            onClick={() => setFilter(s)}
+            aria-pressed={filter === s}
+            className={cn(
+              'shrink-0 rounded-full px-4 py-1.5 text-sm font-semibold transition-all',
+              filter === s ? 'bg-white text-foreground shadow-[0_1px_4px_rgba(0,0,0,0.12)]' : 'text-muted-foreground',
+            )}
+          >
+            {s}
+          </button>
+        ))}
+      </div>
+
+      <Card className="overflow-hidden">
+        <div className="overflow-x-auto">
+          <table className="w-full min-w-[48rem] text-left text-sm">
+            <thead className="border-b text-xs font-medium text-muted-foreground">
+              <tr>
+                <th className="px-5 py-3 font-semibold">Order</th>
+                <th className="px-5 py-3 font-semibold">Customer</th>
+                <th className="px-5 py-3 font-semibold">Date</th>
+                <th className="px-5 py-3 font-semibold">Total</th>
+                <th className="px-5 py-3 font-semibold">Status</th>
+                <th className="px-5 py-3 font-semibold">Update</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y">
+              {shown.map((o) => (
+                <tr key={o.id} className="hover:bg-black/[0.02]">
+                  <td className="px-5 py-3 font-semibold">{o.id}</td>
+                  <td className="px-5 py-3">
+                    <p className="font-medium">{o.customerName}</p>
+                    <p className="text-xs text-muted-foreground">
+                      {o.email} · {o.city}
+                    </p>
+                  </td>
+                  <td className="px-5 py-3 text-muted-foreground">{formatDate(o.createdAt)}</td>
+                  <td className="px-5 py-3 font-semibold">{formatNaira(o.total)}</td>
+                  <td className="px-5 py-3">
+                    <OrderStatusBadge status={o.status} />
+                  </td>
+                  <td className="px-5 py-3">
+                    <NativeSelect
+                      value={o.status}
+                      onChange={(e) => changeStatus(o.id, e.target.value as OrderStatus)}
+                      className="h-9 w-36 text-xs"
+                      aria-label={`Update status for ${o.id}`}
+                    >
+                      {orderStatuses.map((s) => (
+                        <option key={s}>{s}</option>
+                      ))}
+                    </NativeSelect>
+                  </td>
+                </tr>
+              ))}
+              {shown.length === 0 && (
+                <tr>
+                  <td colSpan={6} className="px-5 py-12 text-center text-muted-foreground">
+                    No {filter.toLowerCase()} orders.
+                  </td>
+                </tr>
+              )}
+            </tbody>
+          </table>
+        </div>
+      </Card>
+    </div>
+  )
+}
