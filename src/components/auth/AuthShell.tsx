@@ -1,7 +1,6 @@
 import type { ReactNode } from "react";
 import { Link } from "react-router-dom";
 import { Lock } from "lucide-react";
-import { LogoMark } from "@/components/Logo";
 
 interface AuthShellProps {
   variant?: "customer" | "admin";
