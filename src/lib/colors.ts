@@ -10,7 +10,7 @@ const namedSwatches: Record<string, string> = {
   tan: '#d2b48c', mustard: '#d4a017', 'light pink': '#f9a8d4',
 }
 
-export function colorSwatch(value: string) {
+export function colorSwatch(value: string): string {
   const normalized = value.trim().toLowerCase()
   const combination = normalized.split('/').map((part) => part.trim()).filter(Boolean)
   if (combination.length > 1) return `linear-gradient(90deg, ${combination.map((part) => colorSwatch(part)).join(', ')})`
