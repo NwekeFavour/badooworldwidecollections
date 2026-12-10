@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
-import { Link, useParams } from 'react-router-dom'
+import { Link, useNavigate, useParams } from 'react-router-dom'
 import { Check, ChevronLeft, Minus, Plus, RotateCcw, ShieldCheck, Star, Truck } from 'lucide-react'
+import { toast } from 'sonner'
 import { ProductArt } from '@/components/ProductArt'
 import { ProductCard } from '@/components/ProductCard'
 import { Badge } from '@/components/ui/badge'
@@ -17,6 +18,7 @@ export default function ProductDetail() {
   const { products, loading } = useProducts()
   const product = products.find((item) => item.slug === slug)
   const { addItem } = useCart()
+  const navigate = useNavigate()
 
   const [size, setSize] = useState<string | null>(null)
   const [color, setColor] = useState<string | null>(null)
@@ -64,9 +66,16 @@ export default function ProductDetail() {
       setColorError(true)
       return
     }
-    addItem(product.id, selectedSize, qty, selectedColor ?? '')
+    if (!addItem(product.id, selectedSize, qty, selectedColor ?? '')) {
+      toast.error('Could not add to cart', { description: 'This option is no longer available. Please refresh and try again.' })
+      return
+    }
     setAdded(true)
     window.setTimeout(() => setAdded(false), 1800)
+    toast.success('Added to cart', {
+      description: `${product.name} · ${selectedSize}${selectedColor ? ` · ${selectedColor}` : ''}`,
+      action: { label: 'View cart', onClick: () => navigate('/cart') },
+    })
   }
 
   return (
@@ -107,16 +116,16 @@ export default function ProductDetail() {
           <p className="mt-5 leading-relaxed text-muted-foreground">{product.description}</p>
 
           {!!product.availableColors?.length && (
-            <div className="mt-8 rounded-2xl border border-rose-200 bg-rose-50/60 p-4">
+            <div className="mt-8 rounded-2xl border border-neutral-200 bg-neutral-50/60 p-4">
               <div className="flex items-center justify-between">
-                <h2 className="font-sans text-[15px] font-semibold tracking-normal text-rose-950">Color</h2>
-                {selectedColor && <span className="text-sm font-medium text-emerald-800">{selectedColor}</span>}
+                <h2 className="font-sans text-[15px] font-semibold tracking-normal text-neutral-950">Color</h2>
+                {selectedColor && <span className="text-sm font-medium text-neutral-800">{selectedColor}</span>}
               </div>
               <div className="mt-3 flex flex-wrap gap-2" role="radiogroup" aria-label="Color">
                 {product.availableColors.map((option) => (
                   <button key={option} type="button" role="radio" aria-checked={selectedColor === option}
                     onClick={() => { setColor(option); setColorError(false) }}
-                    className={cn('rounded-full border px-4 py-2 text-sm font-semibold transition-colors', selectedColor === option ? 'border-emerald-700 bg-emerald-700 text-white' : 'border-rose-200 bg-white text-rose-950 hover:border-rose-400')}>
+                    className={cn('rounded-full border px-4 py-2 text-sm font-semibold transition-colors', selectedColor === option ? 'border-neutral-900 bg-neutral-900 text-white' : 'border-neutral-200 bg-white text-neutral-950 hover:border-neutral-400')}>
                     <span className="mr-2 inline-block size-3 rounded-full border border-black/15 align-[-1px]" style={{ background: colorSwatch(option) }} />{option}
                   </button>
                 ))}
@@ -126,9 +135,9 @@ export default function ProductDetail() {
           )}
 
           {!onlyOneSize && (
-            <div className="mt-5 rounded-2xl border border-rose-200 bg-rose-50/60 p-4">
+            <div className="mt-5 rounded-2xl border border-neutral-200 bg-neutral-50/60 p-4">
               <div className="flex items-center justify-between">
-                <h2 className="font-sans text-[15px] font-semibold tracking-normal text-rose-950">Size</h2>
+                <h2 className="font-sans text-[15px] font-semibold tracking-normal text-neutral-950">Size</h2>
                 <button className="text-sm font-medium text-brand hover:opacity-70">Size guide</button>
               </div>
               <div className="mt-3 flex flex-wrap gap-2" role="radiogroup" aria-label="Size">
@@ -141,9 +150,10 @@ export default function ProductDetail() {
                       setSize(s)
                       setSizeError(false)
                     }}
+                    disabled={product.stock < 1}
                     className={cn(
                       'h-12 min-w-14 rounded-2xl px-4 text-[15px] font-semibold transition-all',
-                      size === s ? 'bg-emerald-700 text-white' : 'bg-white text-rose-950 ring-1 ring-rose-200 hover:ring-rose-400',
+                      size === s ? 'bg-neutral-900 text-white' : 'bg-white text-neutral-950 ring-1 ring-neutral-200 hover:ring-neutral-400',
                     )}
                   >
                     {s}
@@ -166,17 +176,17 @@ export default function ProductDetail() {
               <span className="w-7 text-center font-semibold" aria-live="polite">
                 {qty}
               </span>
-              <Button variant="ghost" size="icon" className="size-10" onClick={() => setQty((q) => Math.min(10, q + 1))} aria-label="Increase quantity">
+              <Button variant="ghost" size="icon" className="size-10" onClick={() => setQty((q) => Math.min(Math.min(10, product.stock), q + 1))} disabled={qty >= Math.min(10, product.stock)} aria-label="Increase quantity">
                 <Plus />
               </Button>
             </div>
-            <Button size="lg" className="flex-1" onClick={handleAdd}>
+            <Button size="lg" className="flex-1" onClick={handleAdd} disabled={product.stock < 1}>
               {added ? (
                 <>
                   <Check /> Added
                 </>
               ) : (
-                'Add to cart'
+                product.stock < 1 ? 'Sold out' : 'Add to cart'
               )}
             </Button>
           </div>

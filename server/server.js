@@ -2,6 +2,7 @@ import 'dotenv/config'
 import { createServer } from 'node:http'
 import { randomBytes, randomUUID, createHash } from 'node:crypto'
 import bcrypt from 'bcryptjs'
+import { createCartRoutes } from './cart.js'
 import { createProductRoutes } from './products.js'
 import { createR2Storage } from './storage.js'
 
@@ -9,8 +10,8 @@ const port = Number(process.env.PORT || 4000)
 const frontendOrigin = process.env.FRONTEND_ORIGIN || 'http://localhost:5173'
 const supabaseUrl = process.env.SUPABASE_URL?.replace(/\/$/, '')
 const supabaseKey = process.env.SUPABASE_SECRET_KEY || process.env.SUPABASE_SERVICE_ROLE_KEY
-const resendApiKey = process.env.RESEND_API_KEY
-const resendFrom = process.env.RESEND_FROM_EMAIL
+const sendlibertyApiKey = process.env.SENDLIBERTY_API_KEY
+const sendlibertyFrom = process.env.SENDLIBERTY_FROM
 const frontendUrl = (process.env.FRONTEND_URL || frontendOrigin).replace(/\/$/, '')
 const sessionDuration = 30 * 24 * 60 * 60 * 1000
 const secureCookies = process.env.NODE_ENV === 'production'
@@ -23,14 +24,15 @@ const asUser = (row) => row && ({ id: row.id, name: row.name, email: row.email, 
 const hashToken = (token) => createHash('sha256').update(token).digest('hex')
 const cookieOptions = `Path=/api; HttpOnly; SameSite=${secureCookies ? 'None' : 'Lax'}${secureCookies ? '; Secure' : ''}`
 
-async function dbRequest(table, { method = 'GET', query = {}, body, returning = false } = {}) {
+async function dbRequest(table, { method = 'GET', query = {}, body, returning = false, prefer } = {}) {
   const url = new URL(`/rest/v1/${table}`, supabaseUrl)
   for (const [key, value] of Object.entries(query)) url.searchParams.set(key, value)
   const headers = { apikey: supabaseKey, 'Content-Type': 'application/json' }
   // New Supabase secret keys belong in apikey. Legacy service_role keys are JWTs and
   // also need Authorization for PostgREST to select the service_role database role.
   if (supabaseKey.startsWith('eyJ')) headers.Authorization = `Bearer ${supabaseKey}`
-  if (returning) headers.Prefer = 'return=representation'
+  if (prefer) headers.Prefer = prefer
+  else if (returning) headers.Prefer = 'return=representation'
   const response = await fetch(url, { method, headers, ...(body === undefined ? {} : { body: JSON.stringify(body) }) })
   const result = response.status === 204 ? null : await response.json().catch(() => null)
   if (!response.ok) {  
@@ -47,16 +49,17 @@ async function findUserByEmail(email) {
   return rows?.[0] || null
 }
 
-async function sendResendEmail({ to, subject, html, text }) {
-  if (!resendApiKey || !resendFrom) throw Object.assign(new Error('Email delivery is not configured. Set RESEND_API_KEY and RESEND_FROM_EMAIL.'), { status: 503 })
-  const response = await fetch('https://api.resend.com/emails', {
+async function sendEmail({ to, subject, html, text }) {
+  if (!sendlibertyApiKey) throw Object.assign(new Error('Email delivery is not configured. Set SENDLIBERTY_API_KEY.'), { status: 503 })
+  const emailOrigin = new URL(frontendOrigin).origin
+  const response = await fetch('https://sendliberty.com/api/send', {
     method: 'POST',
-    headers: { Authorization: `Bearer ${resendApiKey}`, 'Content-Type': 'application/json' },
-    body: JSON.stringify({ from: resendFrom, to: [to], subject, html, text }),
+    headers: { Authorization: `Bearer ${sendlibertyApiKey}`, 'Content-Type': 'application/json', Origin: emailOrigin },
+    body: JSON.stringify({ ...(sendlibertyFrom ? { from: sendlibertyFrom } : {}), to, subject, html, text }),
   })
   if (!response.ok) {
     const details = await response.text()
-    console.error(`Resend email request failed (${response.status}): ${details}`)
+    console.error(`Sendliberty email request failed (${response.status}): ${details}`)
     throw Object.assign(new Error('We could not send the email right now. Please try again.'), { status: 503 })
   }
 }
@@ -92,11 +95,14 @@ async function createEmailToken(user, purpose) {
   const intro = isVerification
     ? 'Confirm your email address to finish creating your account.'
     : 'We received a request to reset your password. This link expires in one hour.'
-  await sendResendEmail({
+  const plainIntro = isVerification
+    ? 'You received this because an account was created with this email address.'
+    : 'You received this because a password reset was requested for your account.'
+  await sendEmail({
     to: user.email,
     subject,
-    html: `<div style="font-family:Arial,sans-serif;max-width:560px;margin:auto;color:#171717"><h1 style="font-size:24px">Hello ${name},</h1><p>${intro}</p><p style="margin:28px 0"><a href="${link}" style="background:#171717;color:#fff;padding:14px 20px;border-radius:8px;text-decoration:none">${action}</a></p><p style="color:#666;font-size:13px">If you did not request this, you can ignore this email.</p></div>`,
-    text: `Hello ${user.name},\n\n${intro}\n\n${link}\n\nIf you did not request this, you can ignore this email.`,
+    html: `<div style="font-family:Arial,sans-serif;max-width:560px;margin:auto;color:#171717"><p>Hi ${name},</p><p>${intro}</p><p><a href="${link}">${action}</a></p><p>${plainIntro} If you did not request this, you can ignore this email.</p><p>Badoo Worldwide</p></div>`,
+    text: `Hi ${user.name},\n\n${intro}\n\n${link}\n\n${plainIntro} If you did not request this, you can ignore this email.\n\nBadoo Worldwide`,
   })
   return tokenHash
 }
@@ -186,6 +192,7 @@ try {
 
 const storage = createR2Storage()
 const handleProducts = createProductRoutes({ dbRequest, send, readBody, requireRole, storage })
+const handleCart = createCartRoutes({ dbRequest, send, readBody, requireRole })
   
 const server = createServer(async (req, res) => {
   const origin = req.headers.origin
@@ -197,13 +204,14 @@ const server = createServer(async (req, res) => {
   }
   res.setHeader('X-Content-Type-Options', 'nosniff')
   if (req.method === 'OPTIONS') {
-    res.writeHead(204, { 'Access-Control-Allow-Methods': 'GET, POST, PATCH, DELETE, OPTIONS', 'Access-Control-Allow-Headers': 'Content-Type' })
+    res.writeHead(204, { 'Access-Control-Allow-Methods': 'GET, POST, PUT, PATCH, DELETE, OPTIONS', 'Access-Control-Allow-Headers': 'Content-Type' })
     return res.end()
   }
 
   const url = new URL(req.url || '/', `http://${req.headers.host || 'localhost'}`)
   try {
     if (await handleProducts(req, res, url)) return
+    if (await handleCart(req, res, url)) return
     if (req.method === 'GET' && url.pathname === '/api/health') return send(res, 200, { ok: true })
 
     if (req.method === 'POST' && url.pathname === '/api/auth/register') {

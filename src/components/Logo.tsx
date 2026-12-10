@@ -18,7 +18,6 @@ export function LogoMark({ className }: { className?: string }) {
 export function Logo({ className, to = '/' }: { className?: string; to?: string }) {
   return (
     <Link to={to} className={cn('inline-flex items-center gap-2', className)} aria-label="badooworldwide home">
-      <LogoMark />
       <span className="font-display text-[1.05rem] font-extrabold tracking-tight">
         badoo<span className="font-medium text-muted-foreground">worldwide</span>
       </span>

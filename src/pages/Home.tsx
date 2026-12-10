@@ -140,7 +140,7 @@ export default function Home() {
             alt="The BW Signature Shirt in black, white and red"
             width={900}
             height={1115}
-            className="h-[24rem] w-auto object-contain drop-shadow-[0_30px_35px_rgba(0,0,0,0.22)] sm:h-[40rem]"
+            className="h-[30rem] w-auto object-contain drop-shadow-[0_30px_35px_rgba(0,0,0,0.22)] sm:h-[40rem]"
             initial={{ opacity: 0, scale: 0.92, rotate: -4 }}
             animate={{ opacity: 1, scale: 1, rotate: 0, y: [0, -12, 0] }}
             transition={{

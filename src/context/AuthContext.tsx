@@ -1,5 +1,6 @@
 /* eslint-disable react-refresh/only-export-components */
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react'
+import { userFriendlyError } from '@/lib/errors'
 
 export type Role = 'admin' | 'customer'
 export interface SessionUser { id: string; name: string; email: string; role: Role; createdAt: string }
@@ -17,10 +18,10 @@ export async function apiRequest<T>(path: string, options: RequestInit = {}): Pr
       headers: { 'Content-Type': 'application/json', ...options.headers },
     })
   } catch {
-    throw new Error('Cannot reach the server. Check that the backend is running and try again.')
+    throw new Error(userFriendlyError(null, 'We couldn’t connect. Check your internet connection and try again.'))
   }
   const result = await response.json().catch(() => ({}))
-  if (!response.ok) throw new Error(result.error || 'Something went wrong. Please try again.')
+  if (!response.ok) throw new Error(userFriendlyError(result.error))
   return result as T
 }
 

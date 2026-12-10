@@ -1,4 +1,5 @@
 import { API_URL } from '@/context/AuthContext'
+import { userFriendlyError } from '@/lib/errors'
 
 export async function uploadProductImage(file: File): Promise<string> {
   let response: Response
@@ -10,9 +11,9 @@ export async function uploadProductImage(file: File): Promise<string> {
       body: file,
     })
   } catch {
-    throw new Error('Cannot reach the server. Check that the backend is running and try again.')
+    throw new Error(userFriendlyError(null, 'We couldn’t connect. Check your internet connection and try again.'))
   }
   const result = await response.json().catch(() => ({}))
-  if (!response.ok) throw new Error(result.error || 'Image upload failed.')
+  if (!response.ok) throw new Error(userFriendlyError(result.error, 'Your photo couldn’t be uploaded. Please try again.'))
   return result.url as string
 }

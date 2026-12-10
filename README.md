@@ -11,14 +11,14 @@ npm install
 npm --prefix server install
 ```
 
-Copy `server/.env.example` to `server/.env`, set the Supabase project URL and server-only secret key, the Resend API key and sender, and a unique `ADMIN_PASSWORD` (at least 12 characters). Apply every SQL file in `supabase/migrations/` in filename order using the Supabase SQL Editor, then run the frontend and API in separate terminals:
+Copy `server/.env.example` to `server/.env`, set the Supabase project URL and server-only secret key, the Sendliberty API key, and a unique `ADMIN_PASSWORD` (at least 12 characters). Connect a Gmail or Google Workspace sender in Sendliberty; optionally set `SENDLIBERTY_FROM` to select a sender and show a display name. Apply every SQL file in `supabase/migrations/` in filename order using the Supabase SQL Editor, then run the frontend and API in separate terminals:
 
 ```bash
 npm run dev:server
 npm run dev
 ```
 
-The API uses Node.js 22.19 or newer and stores auth users and sessions in Supabase Postgres. The first server start provisions the admin from `ADMIN_NAME`, `ADMIN_EMAIL`, and `ADMIN_PASSWORD`; it does not create another admin or reset an existing password on later starts. Keep `SUPABASE_SECRET_KEY`, `RESEND_API_KEY`, and the `.env` private. The service key bypasses RLS, so the API enforces access and role checks; direct browser access to these tables is revoked.
+The API uses Node.js 22.19 or newer and stores auth users and sessions in Supabase Postgres. The first server start provisions the admin from `ADMIN_NAME`, `ADMIN_EMAIL`, and `ADMIN_PASSWORD`; it does not create another admin or reset an existing password on later starts. Keep `SUPABASE_SECRET_KEY`, `SENDLIBERTY_API_KEY`, and the `.env` private. The service key bypasses RLS, so the API enforces access and role checks; direct browser access to these tables is revoked.
 
 ## Routes
 
@@ -31,11 +31,16 @@ The API uses Node.js 22.19 or newer and stores auth users and sessions in Supaba
 | `/admin/login` | Admin sign-in |
 | `/admin` `/admin/products` `/admin/orders` `/admin/customers` | Admin area (admin role only) |
 
+## Shopping cart API
+
+- `GET /api/cart` returns the signed-in customer's saved cart.
+- `PUT /api/cart` saves the signed-in customer's cart. Guest items are merged into it at login by product, size, and color.
+
 ## Authentication API
 
 - `POST /api/auth/register` creates a pending customer account and sends a verification email.
 - `POST /api/auth/login` signs in as a customer or admin after checking the server-side role.
-- `POST /api/auth/verify-email` verifies a Resend email link and signs in the customer.
+- `POST /api/auth/verify-email` verifies an email link and signs in the customer.
 - `POST /api/auth/resend-verification` sends a replacement verification email.
 - `POST /api/auth/forgot-password` sends a password reset link.
 - `POST /api/auth/reset-password` changes the password and revokes existing sessions.
@@ -44,18 +49,18 @@ The API uses Node.js 22.19 or newer and stores auth users and sessions in Supaba
 - `PATCH /api/auth/profile` updates the signed-in customer's name.
 - `GET /api/admin/customers` returns customer records to admins only.
 
-New customers receive a Resend verification email and cannot sign in until they use its link. Password reset emails also use Resend. Set `RESEND_API_KEY`, `RESEND_FROM_EMAIL`, and `FRONTEND_URL` in `server/.env`. Resend's `onboarding@resend.dev` sender is for testing with your verified recipient; verify your own domain in Resend before sending to customers. Passwords are bcrypt-hashed. Sessions use random tokens stored only as hashes in Supabase and are sent in an HTTP-only, same-site cookie. The admin role is assigned only during server provisioning; public registration always creates customers. The browser auth context does not store credentials or sessions in local storage.
+New customers receive a Sendliberty verification email and cannot sign in until they use its link. Password reset emails also use Sendliberty. Set `SENDLIBERTY_API_KEY` and `FRONTEND_URL` in `server/.env`; optionally set `SENDLIBERTY_FROM` to select a connected sender. Passwords are bcrypt-hashed. Sessions use random tokens stored only as hashes in Supabase and are sent in an HTTP-only, same-site cookie. The admin role is assigned only during server provisioning; public registration always creates customers. The browser auth context does not store credentials or sessions in local storage.
 
 For deployment, set `FRONTEND_ORIGIN` to the exact storefront origin, set `NODE_ENV=production` to enable secure cookies, and set `VITE_API_URL` to the public API origin at frontend build time. Serve the API over HTTPS and keep the Supabase secret key on the API server only.
 
-Cart and order data remain preview data in the frontend. Product catalogue and admin product management use the API and Supabase.
+Guest carts are saved in browser storage. After a customer signs in, the guest cart is merged with their Supabase cart and subsequent cart changes sync to their account. Checkout and order data remain preview data in the frontend. Product catalogue and admin product management use the API and Supabase.
 
 
 # Product catalogue (Supabase + Cloudflare R2)
 
 The public storefront reads active products from Supabase. Admins can create, edit, publish, archive, and delete products, filter the catalogue, and upload product photos. The server modules are already connected through `server/index.js`.
 
-Apply `supabase/migrations/20261210000000_products.sql`, `supabase/migrations/20261210010000_product_available_colors.sql`, and then `supabase/migrations/20261210020000_tshirts_only.sql` in the Supabase SQL Editor after the auth migrations. They create the product table, add per-product color choices, archive the old non-T-shirt catalogue, grant server-key access, and seed the current catalogue.
+Apply `supabase/migrations/20261210000000_products.sql`, `supabase/migrations/20261210010000_product_available_colors.sql`, `supabase/migrations/20261210020000_tshirts_only.sql`, and `supabase/migrations/20261210030000_customer_carts.sql` in the Supabase SQL Editor after the auth migrations. They create the product table, add per-product color choices, archive the old non-T-shirt catalogue, create customer carts, grant server-key access, and seed the current catalogue.
 
 ## 3. Cloudflare R2
 
