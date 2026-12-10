@@ -33,7 +33,7 @@ export default function Cart() {
 
       <div className="mt-8 grid gap-6 lg:grid-cols-[1fr_22rem]">
         <div>
-          <Card className="mb-4 px-5 py-4 text-sm">
+          <Card className="mb-4  px-5 py-4 text-sm ">
             {remaining > 0 ? (
               <>
                 Add <span className="font-semibold">{formatNaira(remaining)}</span> more for free delivery.
@@ -49,25 +49,25 @@ export default function Cart() {
             </div>
           </Card>
 
-          <Card className="divide-y overflow-hidden">
+          <Card className="divide-y overflow-hidden w-full!">
             {lines.map((l) => (
-              <div key={`${l.productId}-${l.size}-${l.color || ''}`} className="flex gap-4 p-4 sm:gap-5 sm:p-5">
-                <Link to={`/product/${l.product.slug}`} className="w-24 shrink-0 sm:w-28">
+              <div key={`${l.productId}-${l.size}-${l.color || ''}`} className="grid grid-cols-[4.5rem_minmax(0,1fr)] gap-3 p-3 sm:grid-cols-[7rem_minmax(0,1fr)] sm:gap-5 sm:p-5">
+                <Link to={`/product/${l.product.slug}`} className="w-[4.5rem] shrink-0 sm:w-28">
                   <ProductArt product={l.product} className="rounded-2xl" />
                 </Link>
-                <div className="flex flex-1 flex-col justify-between">
-                  <div className="flex justify-between gap-4">
-                    <div>
-                      <Link to={`/product/${l.product.slug}`} className="font-semibold hover:opacity-70">
+                <div className="flex min-w-0 flex-col justify-between gap-3">
+                  <div className="flex min-w-0 flex-col gap-1 sm:flex-row sm:justify-between sm:gap-4">
+                    <div className="min-w-0">
+                      <Link to={`/product/${l.product.slug}`} className="break-words font-semibold hover:opacity-70">
                         {l.product.name}
                       </Link>
-                      <p className="mt-0.5 text-sm text-muted-foreground">
+                      <p className="mt-0.5 break-words text-sm text-muted-foreground">
                         {categoryLabel[l.product.category]} · Size {l.size}{l.color ? ` · ${l.color}` : ''}
                       </p>
                     </div>
-                    <p className="font-semibold">{formatNaira(l.lineTotal)}</p>
+                    <p className="shrink-0 text-sm font-semibold sm:text-base">{formatNaira(l.lineTotal)}</p>
                   </div>
-                  <div className="flex items-center justify-between">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
                     <div className="flex items-center rounded-full bg-black/[0.06]">
                       <Button
                         variant="ghost"
@@ -92,10 +92,11 @@ export default function Cart() {
                     <Button
                       variant="ghost"
                       size="sm"
-                      className="text-muted-foreground hover:text-destructive"
+                      className="shrink-0 px-2 text-muted-foreground hover:text-destructive sm:px-3"
                       onClick={() => removeItem(l.productId, l.size, l.color)}
+                      aria-label={`Remove ${l.product.name} from cart`}
                     >
-                      <Trash2 /> Remove
+                      <Trash2 /><span className="hidden sm:inline">Remove</span>
                     </Button>
                   </div>
                 </div>
