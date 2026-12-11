@@ -1,5 +1,5 @@
 /* eslint-disable react-refresh/only-export-components */
-import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react'
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { userFriendlyError } from '@/lib/errors'
 
 export type Role = 'admin' | 'customer'
@@ -23,7 +23,7 @@ export async function apiRequest<T>(path: string, options: RequestInit = {}): Pr
   }
   const result = await response.json().catch(() => ({}))
   if (!response.ok) {
-    if (response.status === 401 && !['/api/auth/login', '/api/auth/register', '/api/auth/verify-email'].includes(path)) {
+    if (response.status === 401 && !['/api/auth/login', '/api/auth/register', '/api/auth/verify-email', '/api/auth/me'].includes(path)) {
       if (typeof window !== 'undefined') window.dispatchEvent(new Event(SESSION_EXPIRED_EVENT))
     }
     throw new Error(userFriendlyError(result.error))
@@ -50,20 +50,22 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [user, setUser] = useState<SessionUser | null>(null)
   const [sessionExpiresAt, setSessionExpiresAt] = useState<string | null>(null)
   const [loading, setLoading] = useState(true)
+  const sessionRevision = useRef(0)
 
   useEffect(() => {
     let active = true
+    const revision = sessionRevision.current
     apiRequest<{ user: SessionUser; expiresAt: string }>('/api/auth/me')
       .then(({ user: current, expiresAt }) => {
-        if (active) { setUser(current); setSessionExpiresAt(expiresAt) }
+        if (active && revision === sessionRevision.current) { setUser(current); setSessionExpiresAt(expiresAt) }
       })
-      .catch(() => { if (active) { setUser(null); setSessionExpiresAt(null) } })
+      .catch(() => { if (active && revision === sessionRevision.current) { setUser(null); setSessionExpiresAt(null) } })
       .finally(() => { if (active) setLoading(false) })
     return () => { active = false }
   }, [])
 
   useEffect(() => {
-    const expireSession = () => { setUser(null); setSessionExpiresAt(null) }
+    const expireSession = () => { sessionRevision.current += 1; setUser(null); setSessionExpiresAt(null) }
     window.addEventListener(SESSION_EXPIRED_EVENT, expireSession)
     return () => window.removeEventListener(SESSION_EXPIRED_EVENT, expireSession)
   }, [])
@@ -74,6 +76,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     const expireWhenDue = () => {
       const remaining = Date.parse(sessionExpiresAt) - Date.now()
       if (!Number.isFinite(remaining) || remaining <= 0) {
+        sessionRevision.current += 1
         setUser(null)
         setSessionExpiresAt(null)
         void apiRequest('/api/auth/logout', { method: 'POST', body: '{}' }).catch(() => {})
@@ -90,6 +93,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       const result = await apiRequest<{ user: SessionUser; expiresAt: string }>('/api/auth/login', {
         method: 'POST', body: JSON.stringify({ email, password, role, remember }),
       })
+      sessionRevision.current += 1
       setUser(result.user)
       setSessionExpiresAt(result.expiresAt)
       return { ok: true, user: result.user }
@@ -110,7 +114,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       const result = await apiRequest<{ user?: SessionUser; message?: string; expiresAt?: string }>('/api/auth/verify-email', {
         method: 'POST', body: JSON.stringify({ token }),
       })
-      if (result.user) { setUser(result.user); setSessionExpiresAt(result.expiresAt ?? null) }
+      if (result.user) { sessionRevision.current += 1; setUser(result.user); setSessionExpiresAt(result.expiresAt ?? null) }
       return { ok: true, user: result.user, message: result.message }
     } catch (error) { return { ok: false, error: error instanceof Error ? error.message : 'Email verification failed.' } }
   }, [])
@@ -153,6 +157,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, [])
 
   const logout = useCallback(async () => {
+    sessionRevision.current += 1
     try { await apiRequest('/api/auth/logout', { method: 'POST', body: '{}' }) } catch { /* Clear local UI state even if the API is unreachable. */ }
     finally { setUser(null); setSessionExpiresAt(null) }
   }, [])
