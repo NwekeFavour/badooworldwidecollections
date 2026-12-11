@@ -3,6 +3,9 @@ export function userFriendlyError(value: unknown, fallback = 'We couldn’t comp
   if (!message) return fallback
 
   const lower = message.toLowerCase()
+  if (/public store url|frontend_url/.test(lower)) {
+    return 'Bachs checkout cannot return to localhost. Set FRONTEND_URL in server/.env to your public storefront URL or a secure tunnel URL, then restart the API.'
+  }
   if (/cannot reach the server|failed to fetch|networkerror|network request failed/.test(lower)) {
     return 'We couldn’t connect. Check your internet connection and try again.'
   }

@@ -3,6 +3,7 @@ import { createServer } from 'node:http'
 import { randomBytes, randomUUID, createHash } from 'node:crypto'
 import bcrypt from 'bcryptjs'
 import { createCartRoutes } from './cart.js'
+import { createOrderRoutes } from './orders.js'
 import { createProductRoutes } from './products.js'
 import { createR2Storage } from './storage.js'
 
@@ -13,6 +14,9 @@ const supabaseKey = process.env.SUPABASE_SECRET_KEY || process.env.SUPABASE_SERV
 const sendlibertyApiKey = process.env.SENDLIBERTY_API_KEY
 const sendlibertyFrom = process.env.SENDLIBERTY_FROM
 const frontendUrl = (process.env.FRONTEND_URL || frontendOrigin).replace(/\/$/, '')
+const allowedFrontendOrigins = new Set([frontendOrigin, frontendUrl].map((value) => new URL(value).origin))
+const bachsApiKey = process.env.BACHS_API_KEY
+const bachsWebhookSecret = process.env.BACHS_WEBHOOK_SECRET
 const sessionDuration = 30 * 24 * 60 * 60 * 1000
 const secureCookies = process.env.NODE_ENV === 'production'
 const loginFailures = new Map()
@@ -141,12 +145,19 @@ function readCookie(req, name) {
 }
 
 async function readBody(req) {
-  let raw = ''
+  const raw = await readRawBody(req, 16_384)
+  try { return JSON.parse(raw.toString('utf8') || '{}') } catch { throw Object.assign(new Error('Invalid JSON body.'), { status: 400 }) }
+}
+
+async function readRawBody(req, limit) {
+  const chunks = []
+  let length = 0
   for await (const chunk of req) {
-    raw += chunk
-    if (raw.length > 16_384) throw Object.assign(new Error('Request body is too large.'), { status: 413 })
+    length += chunk.length
+    if (length > limit) throw Object.assign(new Error('Request body is too large.'), { status: 413 })
+    chunks.push(chunk)
   }
-  try { return JSON.parse(raw || '{}') } catch { throw Object.assign(new Error('Invalid JSON body.'), { status: 400 }) }
+  return Buffer.concat(chunks)
 }
 
 async function requireRole(req, res, role) {
@@ -197,10 +208,11 @@ try {
 const storage = createR2Storage()
 const handleProducts = createProductRoutes({ dbRequest, send, readBody, requireRole, storage })
 const handleCart = createCartRoutes({ dbRequest, send, readBody, requireRole })
+const handleOrders = createOrderRoutes({ dbRequest, send, sendEmail: sendlibertyApiKey ? sendEmail : null, readBody, readRawBody, requireRole, frontendUrl, bachsApiKey, bachsWebhookSecret })
   
 const server = createServer(async (req, res) => {
   const origin = req.headers.origin
-  if (origin && origin !== frontendOrigin) return send(res, 403, { error: 'Origin not allowed.' })
+  if (origin && !allowedFrontendOrigins.has(origin)) return send(res, 403, { error: 'Origin not allowed.' })
   if (origin) {
     res.setHeader('Access-Control-Allow-Origin', origin)
     res.setHeader('Access-Control-Allow-Credentials', 'true')
@@ -214,6 +226,7 @@ const server = createServer(async (req, res) => {
 
   const url = new URL(req.url || '/', `http://${req.headers.host || 'localhost'}`)
   try {
+    if (await handleOrders(req, res, url)) return
     if (await handleProducts(req, res, url)) return
     if (await handleCart(req, res, url)) return
     if (req.method === 'GET' && url.pathname === '/api/health') return send(res, 200, { ok: true })

@@ -1,17 +1,28 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
+import { toast } from 'sonner'
 import { OrderStatusBadge } from '@/components/OrderStatusBadge'
 import { Card } from '@/components/ui/card'
 import { NativeSelect } from '@/components/ui/input'
-import { getOrders, orderStatuses, updateOrderStatus, type Order, type OrderStatus } from '@/lib/orders'
+import { adminOrderStatuses, getAdminOrders, orderStatuses, updateOrderStatus, type Order, type OrderStatus } from '@/lib/orders'
 import { cn, formatDate, formatNaira } from '@/lib/utils'
 
 export default function AdminOrders() {
-  const [orders, setOrders] = useState<Order[]>(getOrders)
+  const [orders, setOrders] = useState<Order[]>([])
   const [filter, setFilter] = useState<OrderStatus | 'All'>('All')
+  const [loading, setLoading] = useState(true)
+  useEffect(() => {
+    getAdminOrders().then(setOrders).catch((error: Error) => toast.error('Could not load orders', { description: error.message }))
+      .finally(() => setLoading(false))
+  }, [])
 
-  function changeStatus(id: string, status: OrderStatus) {
-    updateOrderStatus(id, status)
-    setOrders(getOrders())
+  async function changeStatus(id: string, status: OrderStatus) {
+    try {
+      const order = await updateOrderStatus(id, status)
+      setOrders((current) => current.map((item) => item.id === id ? order : item))
+      toast.success('Order updated')
+    } catch (error) {
+      toast.error('Could not update order', { description: error instanceof Error ? error.message : 'Please try again.' })
+    }
   }
 
   const shown = filter === 'All' ? orders : orders.filter((o) => o.status === filter)
@@ -70,6 +81,7 @@ export default function AdminOrders() {
                   <td className="px-5 py-3 font-semibold">{formatNaira(o.total)}</td>
                   <td className="px-5 py-3">
                     <OrderStatusBadge status={o.status} />
+                    {o.inventoryIssue && <p className="mt-1 max-w-36 text-xs font-medium text-destructive">Stock needs review</p>}
                   </td>
                   <td className="px-5 py-3">
                     <NativeSelect
@@ -78,17 +90,23 @@ export default function AdminOrders() {
                       className="h-9 w-36 text-xs"
                       aria-label={`Update status for ${o.id}`}
                     >
-                      {orderStatuses.map((s) => (
-                        <option key={s}>{s}</option>
-                      ))}
+                      <option value={o.status} disabled>{o.status}</option>
+                      {adminOrderStatuses.filter((status) => status !== o.status).map((s) => {
+                        const canSelect = s === 'Cancelled'
+                          ? !['Delivered', 'Cancelled'].includes(o.status)
+                          : s === 'Shipped'
+                            ? o.paymentStatus === 'paid' && ['Paid', 'Shipped'].includes(o.status)
+                            : o.paymentStatus === 'paid' && o.status === 'Shipped'
+                        return <option key={s} value={s} disabled={!canSelect}>{s}</option>
+                      })}
                     </NativeSelect>
                   </td>
                 </tr>
               ))}
-              {shown.length === 0 && (
+              {(loading || shown.length === 0) && (
                 <tr>
                   <td colSpan={6} className="px-5 py-12 text-center text-muted-foreground">
-                    No {filter.toLowerCase()} orders.
+                    {loading ? 'Loading orders…' : `No ${filter.toLowerCase()} orders.`}
                   </td>
                 </tr>
               )}

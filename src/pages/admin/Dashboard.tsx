@@ -5,18 +5,8 @@ import { OrderStatusBadge } from '@/components/OrderStatusBadge'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { apiRequest } from '@/context/AuthContext'
 import { useProducts } from '@/context/ProductContext'
-import { getOrders } from '@/lib/orders'
+import { getAdminOrders, type Order } from '@/lib/orders'
 import { formatDate, formatNaira } from '@/lib/utils'
-
-const weekly = [
-  { day: 'Mon', value: 120000 },
-  { day: 'Tue', value: 86000 },
-  { day: 'Wed', value: 154000 },
-  { day: 'Thu', value: 98000 },
-  { day: 'Fri', value: 212000 },
-  { day: 'Sat', value: 187000 },
-  { day: 'Sun', value: 143000 },
-]
 
 function Stat({ icon: Icon, label, value, hint }: { icon: LucideIcon; label: string; value: string; hint: string }) {
   return (
@@ -34,16 +24,31 @@ function Stat({ icon: Icon, label, value, hint }: { icon: LucideIcon; label: str
 }
 
 export default function Dashboard() {
-  const orders = getOrders()
   const { products } = useProducts()
   const [customers, setCustomers] = useState(0)
+  const [orders, setOrders] = useState<Order[]>([])
   useEffect(() => {
     apiRequest<{ customers: unknown[] }>('/api/admin/customers')
       .then(({ customers: list }) => setCustomers(list.length))
       .catch(() => setCustomers(0))
+    getAdminOrders().then(setOrders).catch(() => setOrders([]))
   }, [])
-  const revenue = orders.filter((o) => o.status !== 'Cancelled').reduce((sum, o) => sum + o.total, 0)
-  const max = Math.max(...weekly.map((w) => w.value))
+  const revenue = orders.filter((o) => o.paymentStatus === 'paid' && o.status !== 'Cancelled').reduce((sum, o) => sum + o.total, 0)
+  const weekly = Array.from({ length: 7 }, (_, index) => {
+    const date = new Date()
+    date.setHours(0, 0, 0, 0)
+    date.setDate(date.getDate() - (6 - index))
+    const nextDate = new Date(date)
+    nextDate.setDate(nextDate.getDate() + 1)
+    return {
+      day: date.toLocaleDateString('en', { weekday: 'short' }),
+      value: orders.filter((order) => {
+        const created = new Date(order.createdAt)
+        return order.paymentStatus === 'paid' && created >= date && created < nextDate
+      }).reduce((sum, order) => sum + order.total, 0),
+    }
+  })
+  const max = Math.max(1, ...weekly.map((w) => w.value))
 
   return (
     <div className="space-y-8">
@@ -63,7 +68,7 @@ export default function Dashboard() {
         <Card>
           <CardHeader>
             <CardTitle>Sales this week</CardTitle>
-            <p className="text-sm text-muted-foreground">Sample data — will be driven by real orders.</p>
+            <p className="text-sm text-muted-foreground">Paid orders over the last seven days.</p>
           </CardHeader>
           <CardContent>
             <div className="flex h-56 items-end gap-3">

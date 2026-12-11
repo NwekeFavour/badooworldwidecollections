@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import { Card } from '@/components/ui/card'
 import { apiRequest } from '@/context/AuthContext'
-import { getOrders } from '@/lib/orders'
+import { getAdminOrders, type Order } from '@/lib/orders'
 import { formatDate, formatNaira } from '@/lib/utils'
 
 interface CustomerRow {
@@ -13,12 +13,15 @@ interface CustomerRow {
 export default function AdminCustomers() {
   const [rows, setRows] = useState<CustomerRow[]>([])
   const [error, setError] = useState<string | null>(null)
+  const [orders, setOrders] = useState<Order[]>([])
   useEffect(() => {
     apiRequest<{ customers: { name: string; email: string; createdAt: string }[] }>('/api/admin/customers')
       .then(({ customers }) => setRows(customers.map((u) => ({ ...u, joined: u.createdAt }))))
       .catch((cause: Error) => setError(cause.message))
   }, [])
-  const orders = getOrders()
+  useEffect(() => {
+    getAdminOrders().then(setOrders).catch((cause: Error) => setError(cause.message))
+  }, [])
 
   return (
     <div className="space-y-6">
@@ -59,7 +62,7 @@ export default function AdminCustomers() {
                     </td>
                     <td className="px-5 py-3 text-muted-foreground">{formatDate(c.joined)}</td>
                     <td className="px-5 py-3">{mine.length}</td>
-                    <td className="px-5 py-3 font-semibold">{formatNaira(mine.reduce((s, o) => s + o.total, 0))}</td>
+                    <td className="px-5 py-3 font-semibold">{formatNaira(mine.filter((o) => o.paymentStatus === 'paid').reduce((s, o) => s + o.total, 0))}</td>
                   </tr>
                 )
               })}

@@ -11,6 +11,15 @@ node_modules
 dist
 dist-ssr
 supabase
+!supabase/
+supabase/*
+!supabase/migrations/
+supabase/migrations/*
+!supabase/migrations/20261211000000_orders.sql
+!supabase/migrations/20261211010000_accept_delayed_payment_events.sql
+!supabase/migrations/20261211020000_order_stock_reservations.sql
+!supabase/migrations/20261211030000_order_email_notifications.sql
+!supabase/migrations/20261211040000_clear_cart_after_payment.sql
 *.local
 server/.env
 # Editor directories and files

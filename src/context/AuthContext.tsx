@@ -8,7 +8,7 @@ type AuthResult = { ok: true; user: SessionUser } | { ok: false; error: string }
 type VerifyResult = { ok: true; user?: SessionUser; message?: string } | { ok: false; error: string }
 type MessageResult = { ok: true; message: string } | { ok: false; error: string }
 
-export const API_URL = (import.meta.env.VITE_API_URL || 'http://localhost:4000').replace(/\/$/, '')
+export const API_URL = (import.meta.env.VITE_API_URL || '').replace(/\/$/, '')
 const SESSION_EXPIRED_EVENT = 'badoo:session-expired'
 export async function apiRequest<T>(path: string, options: RequestInit = {}): Promise<T> {
   let response: Response

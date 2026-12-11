@@ -18,8 +18,21 @@ export interface DetailedCartLine extends CartLine {
 }
 
 const CART_KEY = 'badoo.cart'
+const PENDING_ORDER_KEY = 'badoo.pending-order'
 export const FREE_SHIPPING_THRESHOLD = 100000
 const FLAT_SHIPPING = 3500
+
+export function rememberPendingOrder(orderId: string) {
+  try { localStorage.setItem(PENDING_ORDER_KEY, orderId) } catch { /* Browser storage may be unavailable. */ }
+}
+
+export function forgetPendingOrder() {
+  try { localStorage.removeItem(PENDING_ORDER_KEY) } catch { /* Browser storage may be unavailable. */ }
+}
+
+function readPendingOrder() {
+  try { return localStorage.getItem(PENDING_ORDER_KEY) } catch { return null }
+}
 
 function normalizeLine(line: CartLine, products: Product[]): CartLine | null {
   if (!line || typeof line.productId !== 'string' || typeof line.size !== 'string'
@@ -125,6 +138,21 @@ export function CartProvider({ children }: { children: ReactNode }) {
     let active = true
     syncingUserId.current = userId
     void (async () => {
+      const pendingOrderId = readPendingOrder()
+      if (pendingOrderId) {
+        try {
+          const { order } = await apiRequest<{ order: { paymentStatus: string } }>(`/api/orders/${encodeURIComponent(pendingOrderId)}`)
+          if (order.paymentStatus === 'paid') {
+            guestCart = []
+            rawRef.current = []
+            localStorage.removeItem(CART_KEY)
+            setRaw([])
+            forgetPendingOrder()
+          } else if (order.paymentStatus === 'failed') {
+            forgetPendingOrder()
+          }
+        } catch { /* Continue syncing the saved cart if the order status is temporarily unavailable. */ }
+      }
       const { items: accountItems } = await apiRequest<{ items: CartLine[] }>('/api/cart')
       const merged = mergeCartLines(accountItems, guestCart, products)
       await apiRequest('/api/cart', { method: 'PUT', body: JSON.stringify({ items: merged }) })
@@ -149,6 +177,36 @@ export function CartProvider({ children }: { children: ReactNode }) {
       if (syncingUserId.current === userId) syncingUserId.current = null
     }
   }, [user, authLoading, productsLoading, products, syncAttempt])
+
+  useEffect(() => {
+    if (authLoading || user?.role !== 'customer') return
+    let active = true
+    let timer: number | undefined
+    const checkPendingPayment = async () => {
+      const orderId = readPendingOrder()
+      if (!orderId) return
+      try {
+        const { order } = await apiRequest<{ order: { paymentStatus: string } }>(`/api/orders/${encodeURIComponent(orderId)}`)
+        if (!active) return
+        if (order.paymentStatus === 'paid') {
+          forgetPendingOrder()
+          localStorage.removeItem(CART_KEY)
+          rawRef.current = []
+          lastStoredCart.current = '[]'
+          setRaw([])
+          void apiRequest('/api/cart', { method: 'PUT', body: JSON.stringify({ items: [] }) }).catch(() => {})
+          return
+        }
+        if (order.paymentStatus === 'failed') {
+          forgetPendingOrder()
+          return
+        }
+      } catch { /* Retry while the payment is being confirmed. */ }
+      if (active) timer = window.setTimeout(checkPendingPayment, 3000)
+    }
+    void checkPendingPayment()
+    return () => { active = false; if (timer !== undefined) window.clearTimeout(timer) }
+  }, [user?.id, user?.role, authLoading])
 
   useEffect(() => {
     if (authLoading) return
@@ -207,7 +265,7 @@ export function CartProvider({ children }: { children: ReactNode }) {
     setRaw((prev) => prev.filter((l) => !(l.productId === productId && l.size === size && (l.color || '') === color)))
   }, [])
 
-  const clear = useCallback(() => setRaw([]), [])
+  const clear = useCallback(() => { forgetPendingOrder(); setRaw([]) }, [])
 
   const value = useMemo<CartContextValue>(() => {
     const lines: DetailedCartLine[] = raw.flatMap((l) => {
@@ -215,7 +273,7 @@ export function CartProvider({ children }: { children: ReactNode }) {
       return product ? [{ ...l, product, lineTotal: product.price * l.qty }] : []
     })
     const subtotal = lines.reduce((sum, l) => sum + l.lineTotal, 0)
-    const count = lines.reduce((sum, l) => sum + l.qty, 0)
+    const count = new Set(lines.map((line) => line.productId)).size
     const shipping = subtotal === 0 || subtotal >= FREE_SHIPPING_THRESHOLD ? 0 : FLAT_SHIPPING
     return {
       lines,

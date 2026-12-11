@@ -58,7 +58,7 @@ function Navbar() {
           <Link
             to="/cart"
             className="relative hidden size-10 place-items-center rounded-full transition-colors hover:bg-black/5 lg:grid"
-            aria-label={`Cart, ${count} items`}
+            aria-label={`Cart, ${count} products`}
           >
             <ShoppingBag className="size-[1.15rem]" />
             <CartBubble count={count} />

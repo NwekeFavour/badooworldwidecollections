@@ -11,14 +11,14 @@ npm install
 npm --prefix server install
 ```
 
-Copy `server/.env.example` to `server/.env`, set the Supabase project URL and server-only secret key, the Sendliberty API key, and a unique `ADMIN_PASSWORD` (at least 12 characters). Connect a Gmail or Google Workspace sender in Sendliberty; optionally set `SENDLIBERTY_FROM` to select a sender and show a display name. Apply every SQL file in `supabase/migrations/` in filename order using the Supabase SQL Editor, then run the frontend and API in separate terminals:
+Copy `server/.env.example` to `server/.env`, set the Supabase project URL and server-only secret key, the Sendliberty and Bachs API keys, the Bachs webhook signing secret, and a unique `ADMIN_PASSWORD` (at least 12 characters). Connect a Gmail or Google Workspace sender in Sendliberty; optionally set `SENDLIBERTY_FROM` to select a sender and show a display name. Apply every SQL file in `supabase/migrations/` in filename order using the Supabase SQL Editor, then run the frontend and API in separate terminals:
 
 ```bash
 npm run dev:server
 npm run dev
 ```
 
-The API uses Node.js 22.19 or newer and stores auth users and sessions in Supabase Postgres. The first server start provisions the admin from `ADMIN_NAME`, `ADMIN_EMAIL`, and `ADMIN_PASSWORD`; it does not create another admin or reset an existing password on later starts. Keep `SUPABASE_SECRET_KEY`, `SENDLIBERTY_API_KEY`, and the `.env` private. The service key bypasses RLS, so the API enforces access and role checks; direct browser access to these tables is revoked.
+The API uses Node.js 22.19 or newer and stores auth users, sessions, carts, and orders in Supabase Postgres. The first server start provisions the admin from `ADMIN_NAME`, `ADMIN_EMAIL`, and `ADMIN_PASSWORD`; it does not create another admin or reset an existing password on later starts. Keep `SUPABASE_SECRET_KEY`, `SENDLIBERTY_API_KEY`, `BACHS_API_KEY`, `BACHS_WEBHOOK_SECRET`, and the `.env` private. The service key bypasses RLS, so the API enforces access and role checks; direct browser access to these tables is revoked.
 
 ## Routes
 
@@ -35,6 +35,15 @@ The API uses Node.js 22.19 or newer and stores auth users and sessions in Supaba
 
 - `GET /api/cart` returns the signed-in customer's saved cart.
 - `PUT /api/cart` saves the signed-in customer's cart. Guest items are merged into it at login by product, size, and color.
+
+## Orders and Bachs payments
+
+- `POST /api/orders/checkout` validates the signed-in customer's cart against current Supabase products, creates a pending order, and returns a Bachs hosted checkout URL. Product prices and delivery are calculated by the API.
+- `GET /api/orders` and `GET /api/orders/:orderNumber` return only the signed-in customer's orders.
+- `GET /api/admin/orders` and `PATCH /api/admin/orders/:orderNumber` are admin-only order management endpoints.
+- `POST /api/webhooks/bachs` verifies the Bachs signature and is the only path that marks an order paid and updates inventory.
+
+Set `BACHS_API_KEY` and `BACHS_WEBHOOK_SECRET` in `server/.env`. Sandbox API keys automatically use Bachs sandbox. Register `https://your-api-host/api/webhooks/bachs` in the Bachs Developer Portal and subscribe it to `collection.succeeded` and `checkout.expired`. Bachs requires public return URLs even in sandbox, so set `FRONTEND_URL` to your deployed storefront or a secure tunnel while testing locally. Apply `supabase/migrations/20261211000000_orders.sql`, `supabase/migrations/20261211010000_accept_delayed_payment_events.sql`, `supabase/migrations/20261211020000_order_stock_reservations.sql`, `supabase/migrations/20261211030000_order_email_notifications.sql`, and `supabase/migrations/20261211040000_clear_cart_after_payment.sql` after the existing migrations. Paid orders trigger customer and admin emails; shipped orders trigger a customer email. Successful payments clear the customer's saved cart. These notifications use the existing Sendliberty configuration.
 
 ## Authentication API
 
@@ -53,7 +62,7 @@ New customers receive a Sendliberty verification email and cannot sign in until 
 
 For deployment, set `FRONTEND_ORIGIN` to the exact storefront origin, set `NODE_ENV=production` to enable secure cookies, and set `VITE_API_URL` to the public API origin at frontend build time. Serve the API over HTTPS and keep the Supabase secret key on the API server only.
 
-Guest carts are saved in browser storage. After a customer signs in, the guest cart is merged with their Supabase cart and subsequent cart changes sync to their account. Checkout and order data remain preview data in the frontend. Product catalogue and admin product management use the API and Supabase.
+Guest carts are saved in browser storage. After a customer signs in, the guest cart is merged with their Supabase cart and subsequent cart changes sync to their account. Orders are stored in Supabase and only confirmed as paid by a verified Bachs webhook. Product catalogue and admin product management use the API and Supabase.
 
 
 # Product catalogue (Supabase + Cloudflare R2)

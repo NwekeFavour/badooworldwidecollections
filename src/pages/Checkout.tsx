@@ -1,50 +1,64 @@
-import { useState, type FormEvent } from 'react'
-import { Link, Navigate, useNavigate } from 'react-router-dom'
+import { useEffect, useState, type FormEvent } from 'react'
+import { Link, Navigate } from 'react-router-dom'
 import { CreditCard, Landmark, Lock } from 'lucide-react'
+import { toast } from 'sonner'
 import { ProductArt } from '@/components/ProductArt'
 import { Button } from '@/components/ui/button'
 import { Card } from '@/components/ui/card'
 import { Input, NativeSelect } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
-import { useAuth } from '@/context/AuthContext'
-import { useCart } from '@/context/CartContext'
-import { addOrder } from '@/lib/orders'
+import { apiRequest, useAuth } from '@/context/AuthContext'
+import { rememberPendingOrder, useCart } from '@/context/CartContext'
+import { useProducts } from '@/context/ProductContext'
 import { cn, formatNaira } from '@/lib/utils'
 
 type PayMethod = 'card' | 'transfer'
 
 export default function Checkout() {
   const { user } = useAuth()
-  const { lines, subtotal, shipping, total, clear } = useCart()
-  const navigate = useNavigate()
+  const { lines, subtotal, shipping, total } = useCart()
+  const { refresh: refreshProducts } = useProducts()
 
-  const [pay, setPay] = useState<PayMethod>('card')
   const [submitting, setSubmitting] = useState(false)
+  const [pay, setPay] = useState<PayMethod>('card')
+
+  useEffect(() => {
+    if (new URLSearchParams(window.location.search).get('payment') === 'cancelled') {
+      toast.message('Payment wasn’t completed', { description: 'Your cart is still saved. You can try checkout again whenever you’re ready.' })
+    }
+  }, [])
 
   if (lines.length === 0) return <Navigate to="/cart" replace />
 
-  function onSubmit(e: FormEvent<HTMLFormElement>) {
+  async function onSubmit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault()
     if (!user) return
     const data = new FormData(e.currentTarget)
     setSubmitting(true)
-    // Preview only: a real build hands off to Paystack here and creates the order after payment succeeds.
-    window.setTimeout(() => {
-      const order = addOrder({
-        customerName: String(data.get('name') ?? user.name),
-        email: String(data.get('email') ?? user.email),
-        city: String(data.get('city') ?? ''),
-        total,
-        items: lines.map((l) => ({
-          name: l.product.name,
-          size: l.size,
-          qty: l.qty,
-          price: l.product.price,
-        })),
+    try {
+      const result = await apiRequest<{ order: { id: string }; checkoutUrl: string }>('/api/orders/checkout', {
+        method: 'POST',
+        body: JSON.stringify({
+          name: String(data.get('name') ?? user.name), email: String(data.get('email') ?? user.email),
+          phone: String(data.get('phone') ?? ''), address: String(data.get('address') ?? ''),
+          city: String(data.get('city') ?? ''), region: String(data.get('state') ?? ''),
+          country: String(data.get('country') ?? 'Nigeria'),
+          paymentMethod: pay,
+          items: lines.map(({ productId, size, color, qty, product }) => ({ productId, size, color, qty, displayedPrice: product.price })),
+        }),
       })
-      clear()
-      navigate(`/order-confirmed/${order.id}`, { replace: true })
-    }, 900)
+      rememberPendingOrder(result.order.id)
+      window.location.assign(result.checkoutUrl)
+    } catch (error) {
+      if (error instanceof Error && error.message.includes('price changed')) {
+        await refreshProducts()
+        toast.message('Product prices were updated', { description: 'Please review your refreshed cart total before continuing.' })
+        setSubmitting(false)
+        return
+      }
+      toast.error('Could not start checkout', { description: error instanceof Error ? error.message : 'Please try again.' })
+      setSubmitting(false)
+    }
   }
 
   if (!user) {
@@ -171,7 +185,7 @@ export default function Checkout() {
                 </div>
                 <div className="min-w-0 flex-1">
                   <p className="truncate text-sm font-semibold">{l.product.name}</p>
-                  <p className="text-xs text-muted-foreground">Size {l.size}</p>
+              <p className="text-xs text-muted-foreground">Size {l.size}{l.color ? ` · ${l.color}` : ''}</p>
                 </div>
                 <p className="text-sm font-medium">{formatNaira(l.lineTotal)}</p>
               </li>

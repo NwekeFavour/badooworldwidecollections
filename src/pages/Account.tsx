@@ -1,4 +1,4 @@
-import { useState, type FormEvent } from 'react'
+import { useEffect, useState, type FormEvent } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { LoaderCircle, LogOut, PackageOpen } from 'lucide-react'
 import { OrderStatusBadge } from '@/components/OrderStatusBadge'
@@ -7,7 +7,7 @@ import { Card } from '@/components/ui/card'
 import { Label } from '@/components/ui/label'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { useAuth } from '@/context/AuthContext'
-import { getOrders } from '@/lib/orders'
+import { getOrders, type Order } from '@/lib/orders'
 import { formatDate, formatNaira } from '@/lib/utils'
 
 export default function Account() {
@@ -17,9 +17,17 @@ export default function Account() {
   const [profileMessage, setProfileMessage] = useState<string | null>(null)
   const [saving, setSaving] = useState(false)
   const [signingOut, setSigningOut] = useState(false)
+  const [orders, setOrders] = useState<Order[]>([])
+  const [ordersLoading, setOrdersLoading] = useState(true)
+  const [ordersError, setOrdersError] = useState<string | null>(null)
+  useEffect(() => {
+    let active = true
+    getOrders().then((result) => { if (active) setOrders(result) })
+      .catch((error: Error) => { if (active) setOrdersError(error.message) })
+      .finally(() => { if (active) setOrdersLoading(false) })
+    return () => { active = false }
+  }, [user?.id])
   if (!user) return null
-
-  const orders = getOrders().filter((o) => o.email.toLowerCase() === user.email.toLowerCase())
 
   async function signOut() {
     setSigningOut(true)
@@ -58,7 +66,10 @@ export default function Account() {
         </TabsList>
 
         <TabsContent value="orders">
-          {orders.length === 0 ? (
+          {ordersError && <p role="alert" className="mb-4 text-sm text-destructive">{ordersError}</p>}
+          {ordersLoading ? (
+            <Card className="p-8 text-center text-sm text-muted-foreground">Loading your orders…</Card>
+          ) : orders.length === 0 ? (
             <Card className="flex flex-col items-center p-12 text-center">
               <PackageOpen className="size-10 text-muted-foreground" strokeWidth={1.5} />
               <h2 className="mt-4 font-sans text-lg font-bold tracking-normal">No orders yet</h2>
