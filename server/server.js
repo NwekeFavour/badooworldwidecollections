@@ -107,7 +107,7 @@ async function createEmailToken(user, purpose) {
   return tokenHash
 }
 
-async function getSession(req) {
+async function getSession(req, res) {
   const token = readCookie(req, 'badoo_session')
   if (!token) return null
   const rows = await dbRequest('app_sessions', {
@@ -115,8 +115,11 @@ async function getSession(req) {
   })
   const row = rows?.[0]
   const user = row?.app_users
-  if (!user) return null
-  return { user: asUser(user), tokenHash: row.token_hash }
+  if (!user) {
+    clearSessionCookie(res)
+    return null
+  }
+  return { user: asUser(user), tokenHash: row.token_hash, expiresAt: row.expires_at }
 }
 
 function send(res, status, body, headers = {}) {
@@ -147,7 +150,7 @@ async function readBody(req) {
 }
 
 async function requireRole(req, res, role) {
-  const session = await getSession(req)
+  const session = await getSession(req, res)
   if (!session) { send(res, 401, { error: 'Please sign in to continue.' }); return null }
   if (session.user.role !== role) { send(res, 403, { error: 'You do not have permission to do that.' }); return null }
   return session
@@ -157,12 +160,13 @@ async function createSession(user, remember, res) {
   const token = randomBytes(32).toString('hex')
   const now = Date.now()
   const maxAge = remember ? sessionDuration : 8 * 60 * 60 * 1000
+  const expiresAt = new Date(now + maxAge).toISOString()
   await dbRequest('app_sessions', { method: 'POST', body: {
     token_hash: hashToken(token), user_id: user.id,
-    expires_at: new Date(now + maxAge).toISOString(), created_at: new Date(now).toISOString(),
+    expires_at: expiresAt, created_at: new Date(now).toISOString(),
   } })
   setSessionCookie(res, token, remember ? maxAge : null)
-  send(res, 200, { user: asUser(user) })
+  send(res, 200, { user: asUser(user), expiresAt })
 }
 
 async function provisionAdmin() {
@@ -245,8 +249,8 @@ const server = createServer(async (req, res) => {
       } })
       const verification = tokens?.[0]
       if (!verification) {
-        const existingSession = await getSession(req)
-        if (existingSession?.user.role === 'customer') return send(res, 200, { user: existingSession.user, message: 'Your email is already verified. You are signed in.' })
+        const existingSession = await getSession(req, res)
+        if (existingSession?.user.role === 'customer') return send(res, 200, { user: existingSession.user, expiresAt: existingSession.expiresAt, message: 'Your email is already verified. You are signed in.' })
         return send(res, 400, { error: 'This verification link is invalid or has expired. Sign in if you have already verified your email.' })
       }
       if (verification.used_at) return send(res, 200, { alreadyVerified: true, message: 'This email has already been verified. Please sign in.' })
@@ -322,12 +326,12 @@ const server = createServer(async (req, res) => {
     }
 
     if (req.method === 'GET' && url.pathname === '/api/auth/me') {
-      const session = await getSession(req)
-      return session ? send(res, 200, { user: session.user }) : send(res, 401, { error: 'Not signed in.' })
+      const session = await getSession(req, res)
+      return session ? send(res, 200, { user: session.user, expiresAt: session.expiresAt }) : send(res, 401, { error: 'Not signed in.' })
     }
 
     if (req.method === 'POST' && url.pathname === '/api/auth/logout') {
-      const session = await getSession(req)
+      const session = await getSession(req, res)
       if (session) await dbRequest('app_sessions', { method: 'DELETE', query: { token_hash: `eq.${session.tokenHash}` } })
       clearSessionCookie(res)
       return send(res, 200, { ok: true })

@@ -9,6 +9,7 @@ type VerifyResult = { ok: true; user?: SessionUser; message?: string } | { ok: f
 type MessageResult = { ok: true; message: string } | { ok: false; error: string }
 
 export const API_URL = (import.meta.env.VITE_API_URL || 'http://localhost:4000').replace(/\/$/, '')
+const SESSION_EXPIRED_EVENT = 'badoo:session-expired'
 export async function apiRequest<T>(path: string, options: RequestInit = {}): Promise<T> {
   let response: Response
   try {
@@ -21,7 +22,12 @@ export async function apiRequest<T>(path: string, options: RequestInit = {}): Pr
     throw new Error(userFriendlyError(null, 'We couldn’t connect. Check your internet connection and try again.'))
   }
   const result = await response.json().catch(() => ({}))
-  if (!response.ok) throw new Error(userFriendlyError(result.error))
+  if (!response.ok) {
+    if (response.status === 401 && !['/api/auth/login', '/api/auth/register', '/api/auth/verify-email'].includes(path)) {
+      if (typeof window !== 'undefined') window.dispatchEvent(new Event(SESSION_EXPIRED_EVENT))
+    }
+    throw new Error(userFriendlyError(result.error))
+  }
   return result as T
 }
 
@@ -42,23 +48,50 @@ const AuthContext = createContext<AuthContextValue | null>(null)
 
 export function AuthProvider({ children }: { children: ReactNode }) {
   const [user, setUser] = useState<SessionUser | null>(null)
+  const [sessionExpiresAt, setSessionExpiresAt] = useState<string | null>(null)
   const [loading, setLoading] = useState(true)
 
   useEffect(() => {
     let active = true
-    apiRequest<{ user: SessionUser }>('/api/auth/me')
-      .then(({ user: current }) => { if (active) setUser(current) })
-      .catch(() => { if (active) setUser(null) })
+    apiRequest<{ user: SessionUser; expiresAt: string }>('/api/auth/me')
+      .then(({ user: current, expiresAt }) => {
+        if (active) { setUser(current); setSessionExpiresAt(expiresAt) }
+      })
+      .catch(() => { if (active) { setUser(null); setSessionExpiresAt(null) } })
       .finally(() => { if (active) setLoading(false) })
     return () => { active = false }
   }, [])
 
+  useEffect(() => {
+    const expireSession = () => { setUser(null); setSessionExpiresAt(null) }
+    window.addEventListener(SESSION_EXPIRED_EVENT, expireSession)
+    return () => window.removeEventListener(SESSION_EXPIRED_EVENT, expireSession)
+  }, [])
+
+  useEffect(() => {
+    if (!sessionExpiresAt) return
+    let timer: number | undefined
+    const expireWhenDue = () => {
+      const remaining = Date.parse(sessionExpiresAt) - Date.now()
+      if (!Number.isFinite(remaining) || remaining <= 0) {
+        setUser(null)
+        setSessionExpiresAt(null)
+        void apiRequest('/api/auth/logout', { method: 'POST', body: '{}' }).catch(() => {})
+        return
+      }
+      timer = window.setTimeout(expireWhenDue, Math.min(remaining, 2_147_000_000))
+    }
+    expireWhenDue()
+    return () => { if (timer !== undefined) window.clearTimeout(timer) }
+  }, [sessionExpiresAt])
+
   const login = useCallback<AuthContextValue['login']>(async (email, password, role, remember = true) => {
     try {
-      const result = await apiRequest<{ user: SessionUser }>('/api/auth/login', {
+      const result = await apiRequest<{ user: SessionUser; expiresAt: string }>('/api/auth/login', {
         method: 'POST', body: JSON.stringify({ email, password, role, remember }),
       })
       setUser(result.user)
+      setSessionExpiresAt(result.expiresAt)
       return { ok: true, user: result.user }
     } catch (error) { return { ok: false, error: error instanceof Error ? error.message : 'Sign in failed.' } }
   }, [])
@@ -74,10 +107,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   const verifyEmail = useCallback<AuthContextValue['verifyEmail']>(async (token) => {
     try {
-      const result = await apiRequest<{ user?: SessionUser; message?: string }>('/api/auth/verify-email', {
+      const result = await apiRequest<{ user?: SessionUser; message?: string; expiresAt?: string }>('/api/auth/verify-email', {
         method: 'POST', body: JSON.stringify({ token }),
       })
-      if (result.user) setUser(result.user)
+      if (result.user) { setUser(result.user); setSessionExpiresAt(result.expiresAt ?? null) }
       return { ok: true, user: result.user, message: result.message }
     } catch (error) { return { ok: false, error: error instanceof Error ? error.message : 'Email verification failed.' } }
   }, [])
@@ -121,7 +154,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   const logout = useCallback(async () => {
     try { await apiRequest('/api/auth/logout', { method: 'POST', body: '{}' }) } catch { /* Clear local UI state even if the API is unreachable. */ }
-    finally { setUser(null) }
+    finally { setUser(null); setSessionExpiresAt(null) }
   }, [])
 
   const value = useMemo(() => ({ user, loading, login, register, verifyEmail, resendVerification, requestPasswordReset, resetPassword, updateName, logout }), [user, loading, login, register, verifyEmail, resendVerification, requestPasswordReset, resetPassword, updateName, logout])
