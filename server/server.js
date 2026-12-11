@@ -18,7 +18,7 @@ const allowedFrontendOrigins = new Set([frontendOrigin, frontendUrl].map((value)
 const bachsApiKey = process.env.BACHS_API_KEY
 const bachsWebhookSecret = process.env.BACHS_WEBHOOK_SECRET
 const sessionDuration = 30 * 24 * 60 * 60 * 1000
-const secureCookies = process.env.NODE_ENV === 'production'
+const secureCookies = process.env.NODE_ENV === 'production' || new URL(frontendUrl).protocol === 'https:'
 const loginFailures = new Map()
 const emailSendAttempts = new Map()
 
