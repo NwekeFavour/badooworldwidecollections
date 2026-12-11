@@ -12,7 +12,7 @@ import sharp from 'sharp'
 // so routing, auth gating, CORS and the upload/delete flow are exercised end to end.
 
 const sha = (t) => createHash('sha256').update(t).digest('hex')
-const ADMIN = 'admin-token', CUSTOMER = 'customer-token'
+const ADMIN = 'a'.repeat(64), CUSTOMER = 'c'.repeat(64)
 const sessions = {
   [sha(ADMIN)]: { id: 'a1', name: 'Admin', email: 'a@x.com', role: 'admin', created_at: new Date().toISOString() },
   [sha(CUSTOMER)]: { id: 'c1', name: 'Cust', email: 'c@x.com', role: 'customer', created_at: new Date().toISOString() },
@@ -97,7 +97,7 @@ let child, base
 const call = (path, { method = 'GET', token, headers = {}, body, json } = {}) =>
   fetch(base + path, {
     method,
-    headers: { Origin: 'http://localhost:5173', ...(token ? { Cookie: `badoo_session=${token}` } : {}), ...(json ? { 'Content-Type': 'application/json' } : {}), ...headers },
+    headers: { Origin: 'http://localhost:5173', ...(token ? { Authorization: `Bearer ${token}` } : {}), ...(json ? { 'Content-Type': 'application/json' } : {}), ...headers },
     body: json ? JSON.stringify(json) : body,
   })
 

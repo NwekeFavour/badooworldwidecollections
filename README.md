@@ -58,9 +58,9 @@ Set `BACHS_API_KEY` and `BACHS_WEBHOOK_SECRET` in `server/.env`. Sandbox API key
 - `PATCH /api/auth/profile` updates the signed-in customer's name.
 - `GET /api/admin/customers` returns customer records to admins only.
 
-New customers receive a Sendliberty verification email and cannot sign in until they use its link. Password reset emails also use Sendliberty. Set `SENDLIBERTY_API_KEY` and `FRONTEND_URL` in `server/.env`; optionally set `SENDLIBERTY_FROM` to select a connected sender. Passwords are bcrypt-hashed. Sessions use random tokens stored only as hashes in Supabase and are sent in an HTTP-only, same-site cookie. The admin role is assigned only during server provisioning; public registration always creates customers. The browser auth context does not store credentials or sessions in local storage.
+New customers receive a Sendliberty verification email and cannot sign in until they use its link. Password reset emails also use Sendliberty. Set `SENDLIBERTY_API_KEY` and `FRONTEND_URL` in `server/.env`; optionally set `SENDLIBERTY_FROM` to select a connected sender. Passwords are bcrypt-hashed. Sessions use random tokens stored only as hashes in Supabase. The API returns the token at sign-in, and the frontend sends it in the `Authorization: Bearer` header. The frontend stores the token in local storage when “remember me” is enabled and in session storage otherwise. The admin role is assigned only during server provisioning; public registration always creates customers.
 
-For deployment, set `FRONTEND_ORIGIN` to the exact storefront origin, set `NODE_ENV=production` to enable secure cookies, and set `VITE_API_URL` to the public API origin at frontend build time. Serve the API over HTTPS and keep the Supabase secret key on the API server only.
+For production, the frontend is deployed on Pxxl and the API is deployed on Vercel. The root `vercel.json` routes `/api/*` through the storefront to the Vercel API. The bearer token works for both proxied same-origin requests and direct cross-origin API requests. If `VITE_API_URL` is set on Pxxl, set it to the Vercel API origin; otherwise leave it unset to use the proxy. On the API deployment, set `FRONTEND_ORIGIN` to the exact storefront origin (`https://badooworldwidecollections.pxxlspace.cv`) and set `NODE_ENV=production`. Keep the Supabase secret key on the API server only.
 
 Guest carts are saved in browser storage. After a customer signs in, the guest cart is merged with their Supabase cart and subsequent cart changes sync to their account. Orders are stored in Supabase and only confirmed as paid by a verified Bachs webhook. Product catalogue and admin product management use the API and Supabase.
 
@@ -99,7 +99,7 @@ Public
 - `GET /api/products?category=&q=&sort=newest|price-asc|price-desc&limit=24&offset=0` → `{ products, hasMore }` (live products only)
 - `GET /api/products/:slug` → `{ product }`
 
-Admin (admin session cookie required)
+Admin (send the signed-in admin's session token as `Authorization: Bearer <sessionToken>`)
 - `POST /api/admin/uploads` — body is the raw image file, `Content-Type: image/jpeg|png|webp|avif`, max 8MB → `201 { url }`
 - `GET /api/admin/products?status=draft|active|archived&category=&q=` → all statuses
 - `GET /api/admin/products/:id`
@@ -114,8 +114,8 @@ Frontend upload example:
 
 ```js
 const res = await fetch(`${API}/api/admin/uploads`, {
-  method: 'POST', credentials: 'include',
-  headers: { 'Content-Type': file.type }, body: file,
+  method: 'POST',
+  headers: { 'Content-Type': file.type, Authorization: `Bearer ${sessionToken}` }, body: file,
 })
 const { url } = await res.json()   // put this in the product's images[]
 ```

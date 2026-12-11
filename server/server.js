@@ -18,7 +18,6 @@ const allowedFrontendOrigins = new Set([frontendOrigin, frontendUrl].map((value)
 const bachsApiKey = process.env.BACHS_API_KEY
 const bachsWebhookSecret = process.env.BACHS_WEBHOOK_SECRET
 const sessionDuration = 30 * 24 * 60 * 60 * 1000
-const secureCookies = process.env.NODE_ENV === 'production' || new URL(frontendUrl).protocol === 'https:'
 const loginFailures = new Map()
 const emailSendAttempts = new Map()
 
@@ -26,7 +25,6 @@ if (!supabaseUrl || !supabaseKey) throw new Error('Set SUPABASE_URL and SUPABASE
 
 const asUser = (row) => row && ({ id: row.id, name: row.name, email: row.email, role: row.role, createdAt: row.created_at })
 const hashToken = (token) => createHash('sha256').update(token).digest('hex')
-const cookieOptions = `Path=/api; HttpOnly; SameSite=${secureCookies ? 'None' : 'Lax'}${secureCookies ? '; Secure' : ''}`
 
 async function dbRequest(table, { method = 'GET', query = {}, body, returning = false, prefer } = {}) {
   const url = new URL(`/rest/v1/${table}`, supabaseUrl)
@@ -111,37 +109,21 @@ async function createEmailToken(user, purpose) {
   return tokenHash
 }
 
-async function getSession(req, res) {
-  const token = readCookie(req, 'badoo_session')
+async function getSession(req) {
+  const token = req.headers.authorization?.match(/^Bearer\s+([a-f\d]{64})$/i)?.[1]
   if (!token) return null
   const rows = await dbRequest('app_sessions', {
     query: { select: 'token_hash,user_id,expires_at,app_users(*)', token_hash: `eq.${hashToken(token)}`, expires_at: `gt.${new Date().toISOString()}`, limit: '1' },
   })
   const row = rows?.[0]
   const user = row?.app_users
-  if (!user) {
-    clearSessionCookie(res)
-    return null
-  }
+  if (!user) return null
   return { user: asUser(user), tokenHash: row.token_hash, expiresAt: row.expires_at }
 }
 
 function send(res, status, body, headers = {}) {
   res.writeHead(status, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store', ...headers })
   res.end(JSON.stringify(body))
-}
-
-function setSessionCookie(res, token, maxAge) {
-  res.setHeader('Set-Cookie', `badoo_session=${token}; ${cookieOptions}${maxAge ? `; Max-Age=${Math.floor(maxAge / 1000)}` : ''}`)
-}
-
-function clearSessionCookie(res) {
-  res.setHeader('Set-Cookie', `badoo_session=; ${cookieOptions}; Max-Age=0`)
-}
-  
-function readCookie(req, name) {
-  const entry = (req.headers.cookie || '').split(';').map((part) => part.trim()).find((part) => part.startsWith(`${name}=`))
-  return entry ? decodeURIComponent(entry.slice(name.length + 1)) : null
 }
 
 async function readBody(req) {
@@ -161,7 +143,7 @@ async function readRawBody(req, limit) {
 }
 
 async function requireRole(req, res, role) {
-  const session = await getSession(req, res)
+  const session = await getSession(req)
   if (!session) { send(res, 401, { error: 'Please sign in to continue.' }); return null }
   if (session.user.role !== role) { send(res, 403, { error: 'You do not have permission to do that.' }); return null }
   return session
@@ -176,8 +158,7 @@ async function createSession(user, remember, res) {
     token_hash: hashToken(token), user_id: user.id,
     expires_at: expiresAt, created_at: new Date(now).toISOString(),
   } })
-  setSessionCookie(res, token, remember ? maxAge : null)
-  send(res, 200, { user: asUser(user), expiresAt })
+  send(res, 200, { user: asUser(user), expiresAt, sessionToken: token })
 }
 
 async function provisionAdmin() {
@@ -215,12 +196,11 @@ const server = createServer(async (req, res) => {
   if (origin && !allowedFrontendOrigins.has(origin)) return send(res, 403, { error: 'Origin not allowed.' })
   if (origin) {
     res.setHeader('Access-Control-Allow-Origin', origin)
-    res.setHeader('Access-Control-Allow-Credentials', 'true')
     res.setHeader('Vary', 'Origin')
   }
   res.setHeader('X-Content-Type-Options', 'nosniff')
   if (req.method === 'OPTIONS') {
-    res.writeHead(204, { 'Access-Control-Allow-Methods': 'GET, POST, PUT, PATCH, DELETE, OPTIONS', 'Access-Control-Allow-Headers': 'Content-Type' })
+    res.writeHead(204, { 'Access-Control-Allow-Methods': 'GET, POST, PUT, PATCH, DELETE, OPTIONS', 'Access-Control-Allow-Headers': 'Content-Type, Authorization' })
     return res.end()
   }
 
@@ -262,7 +242,7 @@ const server = createServer(async (req, res) => {
       } })
       const verification = tokens?.[0]
       if (!verification) {
-        const existingSession = await getSession(req, res)
+        const existingSession = await getSession(req)
         if (existingSession?.user.role === 'customer') return send(res, 200, { user: existingSession.user, expiresAt: existingSession.expiresAt, message: 'Your email is already verified. You are signed in.' })
         return send(res, 400, { error: 'This verification link is invalid or has expired. Sign in if you have already verified your email.' })
       }
@@ -334,19 +314,17 @@ const server = createServer(async (req, res) => {
       await dbRequest('app_users', { method: 'PATCH', query: { id: `eq.${reset.user_id}` }, body: { password_hash: await bcrypt.hash(password, 12) } })
       await dbRequest('app_email_tokens', { method: 'DELETE', query: { user_id: `eq.${reset.user_id}` } })
       await dbRequest('app_sessions', { method: 'DELETE', query: { user_id: `eq.${reset.user_id}` } })
-      clearSessionCookie(res)
       return send(res, 200, { ok: true })
     }
 
     if (req.method === 'GET' && url.pathname === '/api/auth/me') {
-      const session = await getSession(req, res)
+      const session = await getSession(req)
       return session ? send(res, 200, { user: session.user, expiresAt: session.expiresAt }) : send(res, 401, { error: 'Not signed in.' })
     }
 
     if (req.method === 'POST' && url.pathname === '/api/auth/logout') {
-      const session = await getSession(req, res)
+      const session = await getSession(req)
       if (session) await dbRequest('app_sessions', { method: 'DELETE', query: { token_hash: `eq.${session.tokenHash}` } })
-      clearSessionCookie(res)
       return send(res, 200, { ok: true })
     }
 
