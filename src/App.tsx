@@ -10,6 +10,7 @@ import Account from '@/pages/Account'
 import AdminCustomers from '@/pages/admin/Customers'
 import AdminDashboard from '@/pages/admin/Dashboard'
 import AdminOrders from '@/pages/admin/Orders'
+import AdminReferrals from '@/pages/admin/Referrals'
 import AdminProducts from '@/pages/admin/Products'
 import AdminLogin from '@/pages/auth/AdminLogin'
 import ForgotPassword from '@/pages/auth/ForgotPassword'
@@ -45,6 +46,7 @@ const router = createBrowserRouter([
   // Auth screens render full-bleed (no store header/footer)
   { path: '/login', element: <Login /> },
   { path: '/register', element: <Register /> },
+  { path: '/:referralCode/register', element: <Register /> },
   { path: '/verify-email', element: <VerifyEmail /> },
   { path: '/resend-verification', element: <ResendVerification /> },
   { path: '/forgot-password', element: <ForgotPassword /> },
@@ -59,6 +61,7 @@ const router = createBrowserRouter([
           { path: '/admin', element: <AdminDashboard /> },
           { path: '/admin/products', element: <AdminProducts /> },
           { path: '/admin/orders', element: <AdminOrders /> },
+          { path: '/admin/referrals', element: <AdminReferrals /> },
           { path: '/admin/customers', element: <AdminCustomers /> },
         ],
       },

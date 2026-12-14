@@ -3,7 +3,7 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useRef, use
 import { userFriendlyError } from '@/lib/errors'
 
 export type Role = 'admin' | 'customer'
-export interface SessionUser { id: string; name: string; email: string; role: Role; createdAt: string }
+export interface SessionUser { id: string; name: string; email: string; role: Role; createdAt: string; contactPhone?: string; isReferralPartner?: boolean; hasReferralWallet?: boolean }
 type AuthResult = { ok: true; user: SessionUser } | { ok: false; error: string }
 type VerifyResult = { ok: true; user?: SessionUser; message?: string } | { ok: false; error: string }
 type MessageResult = { ok: true; message: string } | { ok: false; error: string }
@@ -70,12 +70,12 @@ interface AuthContextValue {
   user: SessionUser | null
   loading: boolean
   login: (email: string, password: string, role: Role, remember?: boolean) => Promise<AuthResult>
-  register: (name: string, email: string, password: string) => Promise<MessageResult>
+  register: (name: string, email: string, password: string, referralCode?: string, contactPhone?: string) => Promise<MessageResult>
   verifyEmail: (token: string) => Promise<VerifyResult>
   resendVerification: (email: string) => Promise<MessageResult>
   requestPasswordReset: (email: string) => Promise<MessageResult>
   resetPassword: (token: string, password: string) => Promise<MessageResult>
-  updateName: (name: string) => Promise<AuthResult>
+  updateName: (name: string, contactPhone?: string) => Promise<AuthResult>
   logout: () => Promise<void>
 }
 
@@ -136,10 +136,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     } catch (error) { return { ok: false, error: error instanceof Error ? error.message : 'Sign in failed.' } }
   }, [])
 
-  const register = useCallback<AuthContextValue['register']>(async (name, email, password) => {
+  const register = useCallback<AuthContextValue['register']>(async (name, email, password, referralCode, contactPhone) => {
     try {
       const result = await apiRequest<{ message: string }>('/api/auth/register', {
-        method: 'POST', body: JSON.stringify({ name, email, password }),
+        method: 'POST', body: JSON.stringify({ name, email, password, ...(referralCode ? { referralCode, contactPhone } : {}) }),
       })
       return { ok: true, message: result.message }
     } catch (error) { return { ok: false, error: error instanceof Error ? error.message : 'Registration failed.' } }
@@ -188,10 +188,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     } catch (error) { return { ok: false, error: error instanceof Error ? error.message : 'Password reset failed.' } }
   }, [])
 
-  const updateName = useCallback<AuthContextValue['updateName']>(async (name) => {
+  const updateName = useCallback<AuthContextValue['updateName']>(async (name, contactPhone) => {
     try {
       const result = await apiRequest<{ user: SessionUser }>('/api/auth/profile', {
-        method: 'PATCH', body: JSON.stringify({ name }),
+        method: 'PATCH', body: JSON.stringify({ name, ...(contactPhone !== undefined ? { contactPhone } : {}) }),
       })
       setUser(result.user)
       return { ok: true, user: result.user }

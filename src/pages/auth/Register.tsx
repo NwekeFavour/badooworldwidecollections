@@ -1,5 +1,5 @@
-import { useState, type FormEvent } from 'react'
-import { Link, useLocation } from 'react-router-dom'
+import { useEffect, useState, type FormEvent } from 'react'
+import { Link, useLocation, useParams } from 'react-router-dom'
 import { AlertCircle } from 'lucide-react'
 import { AuthShell } from '@/components/auth/AuthShell'
 import { PasswordInput } from '@/components/auth/PasswordInput'
@@ -7,14 +7,16 @@ import { Button } from '@/components/ui/button'
 import { Checkbox } from '@/components/ui/checkbox'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
-import { useAuth } from '@/context/AuthContext'
+import { apiRequest, useAuth } from '@/context/AuthContext'
 
 export default function Register() {
   const { register, resendVerification } = useAuth()
   const location = useLocation()
+  const { referralCode } = useParams()
 
   const [name, setName] = useState('')
   const [email, setEmail] = useState('')
+  const [contactPhone, setContactPhone] = useState('')
   const [password, setPassword] = useState('')
   const [confirm, setConfirm] = useState('')
   const [agreed, setAgreed] = useState(false)
@@ -23,6 +25,15 @@ export default function Register() {
   const [resendMessage, setResendMessage] = useState<string | null>(null)
   const [resending, setResending] = useState(false)
   const [submitting, setSubmitting] = useState(false)
+  const [referral, setReferral] = useState<{ referrerName: string; signupCashback: number } | null>(null)
+  const [referralError, setReferralError] = useState<string | null>(null)
+
+  useEffect(() => {
+    if (!referralCode) { setReferral(null); setReferralError(null); return }
+    apiRequest<{ referrerName: string; signupCashback: number }>(`/api/referrals/${encodeURIComponent(referralCode)}`)
+      .then((data) => { setReferral(data); setReferralError(null) })
+      .catch((error: Error) => { setReferral(null); setReferralError(error.message) })
+  }, [referralCode])
 
   async function onSubmit(e: FormEvent) {
     e.preventDefault()
@@ -31,7 +42,7 @@ export default function Register() {
     if (password !== confirm) return setError('Passwords do not match.')
     if (!agreed) return setError('Please accept the terms to continue.')
     setSubmitting(true)
-    const result = await register(name, email, password)
+    const result = await register(name, email, password, referralCode, contactPhone)
     setSubmitting(false)
     if (!result.ok) return setError(result.error)
     setRegisteredEmail(email.trim())
@@ -40,7 +51,7 @@ export default function Register() {
   return (
     <AuthShell
       title="Create your account"
-      subtitle="Create an account and verify your email to get started."
+      subtitle={referralCode ? 'Create your account through a referral invitation.' : 'Create an account and verify your email to get started.'}
       footer={
         <>
           Already have an account?{' '}
@@ -50,6 +61,18 @@ export default function Register() {
         </>
       }
     >
+      {referral && (
+        <div className="mb-5 rounded-2xl bg-brand/10 p-4 text-sm" role="status">
+          <p className="font-semibold">You were invited by {referral.referrerName}.</p>
+          {referral.signupCashback > 0 && <p className="mt-1 text-muted-foreground">You’ll receive {new Intl.NumberFormat('en-NG', { style: 'currency', currency: 'NGN', maximumFractionDigits: 0 }).format(referral.signupCashback)} cashback in your wallet after verifying your email.</p>}
+        </div>
+      )}
+      {referralError && (
+        <div className="mb-5 rounded-2xl border border-destructive/30 bg-destructive/5 p-4 text-sm" role="alert">
+          <p>{referralError}</p>
+          <Link to="/register" className="mt-2 inline-block font-semibold text-primary hover:underline">Continue without a referral</Link>
+        </div>
+      )}
       {registeredEmail ? (
         <div className="space-y-4" role="status">
           <p className="text-sm text-muted-foreground">We sent a verification link to <strong className="text-foreground">{registeredEmail}</strong>. Open it to verify your address and sign in.</p>
@@ -90,6 +113,11 @@ export default function Register() {
             required
           />
         </div>
+        {referralCode && <div className="space-y-2">
+          <Label htmlFor="contact-phone">Phone number</Label>
+          <Input id="contact-phone" type="tel" autoComplete="tel" placeholder="e.g. 08012345678" value={contactPhone} onChange={(e) => setContactPhone(e.target.value)} required />
+          <p className="text-xs text-muted-foreground">A phone number can only be used for one account receiving referral cashback.</p>
+        </div>}
         <div className="grid gap-5 sm:grid-cols-2">
           <div className="space-y-2">
             <Label htmlFor="password">Password</Label>

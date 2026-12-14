@@ -29,7 +29,8 @@ The API uses Node.js 22.19 or newer and stores auth users, sessions, carts, and 
 | `/login` `/register` `/account` | Customer auth + account |
 | `/verify-email` `/forgot-password` `/reset-password` | Email verification and password recovery |
 | `/admin/login` | Admin sign-in |
-| `/admin` `/admin/products` `/admin/orders` `/admin/customers` | Admin area (admin role only) |
+| `/:referralCode/register` | Referred customer registration and signup cashback |
+| `/admin` `/admin/products` `/admin/orders` `/admin/customers` `/admin/referrals` | Admin area (admin role only) |
 
 ## Shopping cart API
 
@@ -38,16 +39,16 @@ The API uses Node.js 22.19 or newer and stores auth users, sessions, carts, and 
 
 ## Orders and Bachs payments
 
-- `POST /api/orders/checkout` validates the signed-in customer's cart against current Supabase products, creates a pending order, and returns a Bachs hosted checkout URL. Product prices and delivery are calculated by the API.
+- `POST /api/orders/checkout` validates the signed-in customer's cart against current Supabase products, applies optional wallet cashback, creates the order, and returns a Bachs checkout URL when a payment is due. Product prices, delivery, and wallet redemption are calculated by the API.
 - `GET /api/orders` and `GET /api/orders/:orderNumber` return only the signed-in customer's orders.
 - `GET /api/admin/orders` and `PATCH /api/admin/orders/:orderNumber` are admin-only order management endpoints.
-- `POST /api/webhooks/bachs` verifies the Bachs signature and is the only path that marks an order paid and updates inventory.
+- `POST /api/webhooks/bachs` verifies the Bachs signature and confirms paid Bachs orders. Orders fully covered by wallet cashback are confirmed by the server without opening a payment session.
 
-Set `BACHS_API_KEY` and `BACHS_WEBHOOK_SECRET` in `server/.env`. Sandbox API keys automatically use Bachs sandbox. Register `https://your-api-host/api/webhooks/bachs` in the Bachs Developer Portal and subscribe it to `collection.succeeded` and `checkout.expired`. Bachs requires public return URLs even in sandbox, so set `FRONTEND_URL` to your deployed storefront or a secure tunnel while testing locally. Apply `supabase/migrations/20261211000000_orders.sql`, `supabase/migrations/20261211010000_accept_delayed_payment_events.sql`, `supabase/migrations/20261211020000_order_stock_reservations.sql`, `supabase/migrations/20261211030000_order_email_notifications.sql`, and `supabase/migrations/20261211040000_clear_cart_after_payment.sql` after the existing migrations. Paid orders trigger customer and admin emails; shipped orders trigger a customer email. Successful payments clear the customer's saved cart. These notifications use the existing Sendliberty configuration.
+Set `BACHS_API_KEY` and `BACHS_WEBHOOK_SECRET` in `server/.env`. Sandbox API keys automatically use Bachs sandbox. Register `https://your-api-host/api/webhooks/bachs` in the Bachs Developer Portal and subscribe it to `collection.succeeded` and `checkout.expired`. Bachs requires public return URLs even in sandbox, so set `FRONTEND_URL` to your deployed storefront or a secure tunnel while testing locally. Apply all migrations in filename order, including `20261213000000_referrals_wallet.sql`. Paid orders trigger customer and admin emails; shipped orders trigger a customer email. Successful payments clear the customer's saved cart. These notifications use the existing Sendliberty configuration.
 
 ## Authentication API
 
-- `POST /api/auth/register` creates a pending customer account and sends a verification email.
+- `POST /api/auth/register` creates a pending customer account, sends a verification email, and accepts an optional `referralCode` to connect the new customer to an active referral partner.
 - `POST /api/auth/login` signs in as a customer or admin after checking the server-side role.
 - `POST /api/auth/verify-email` verifies an email link and signs in the customer.
 - `POST /api/auth/resend-verification` sends a replacement verification email.
@@ -57,6 +58,11 @@ Set `BACHS_API_KEY` and `BACHS_WEBHOOK_SECRET` in `server/.env`. Sandbox API key
 - `POST /api/auth/logout` revokes the session.
 - `PATCH /api/auth/profile` updates the signed-in customer's name.
 - `GET /api/admin/customers` returns customer records to admins only.
+- `GET /api/wallet` returns the signed-in customer's cashback balance and recent activity.
+- `GET /api/referrals/me` returns a referral partner's link, invited customers, and recorded commissions.
+- `GET /api/admin/referrals`, `PATCH /api/admin/customers/:id/referral`, and `POST /api/admin/referrals/settle` manage partner settings and manual settlement records.
+
+Admins can promote a customer to referral partner, set their percentage on each referred customer's paid order, and set a fixed signup cashback amount for new customers who register through that link. Referral links use `/<first-name>/register`; duplicate first names receive a numeric suffix. Signup cashback is credited to the new customer's wallet once their email is verified. The wallet can be applied at checkout. Referral commission is tracked on merchandise after cashback is deducted and excludes delivery; the admin records manual settlement in the Referrals area, which does not initiate a payout.
 
 New customers receive a Sendliberty verification email and cannot sign in until they use its link. Password reset emails also use Sendliberty. Set `SENDLIBERTY_API_KEY` and `FRONTEND_URL` in `server/.env`; optionally set `SENDLIBERTY_FROM` to select a connected sender. Passwords are bcrypt-hashed. Sessions use random tokens stored only as hashes in Supabase. The API returns the token at sign-in, and the frontend sends it in the `Authorization: Bearer` header. The frontend stores the token in local storage when “remember me” is enabled and in session storage otherwise. The admin role is assigned only during server provisioning; public registration always creates customers.
 
@@ -69,7 +75,7 @@ Guest carts are saved in browser storage. After a customer signs in, the guest c
 
 The public storefront reads active products from Supabase. Admins can create, edit, publish, archive, and delete products, filter the catalogue, and upload product photos. The server modules are already connected through `server/index.js`.
 
-Apply `supabase/migrations/20261210000000_products.sql`, `supabase/migrations/20261210010000_product_available_colors.sql`, `supabase/migrations/20261210020000_tshirts_only.sql`, and `supabase/migrations/20261210030000_customer_carts.sql` in the Supabase SQL Editor after the auth migrations. They create the product table, add per-product color choices, archive the old non-T-shirt catalogue, create customer carts, grant server-key access, and seed the current catalogue.
+Apply `supabase/migrations/20261210000000_products.sql`, `supabase/migrations/20261210010000_product_available_colors.sql`, `supabase/migrations/20261210020000_tshirts_only.sql`, and `supabase/migrations/20261210030000_customer_carts.sql` in the Supabase SQL Editor after the auth migrations, then apply the later order and referral migrations in filename order. They create the product table, add per-product color choices, archive the old non-T-shirt catalogue, create customer carts, grant server-key access, and seed the current catalogue.
 
 ## 3. Cloudflare R2
 

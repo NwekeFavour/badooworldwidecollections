@@ -5,6 +5,7 @@ import bcrypt from 'bcryptjs'
 import { createCartRoutes } from './cart.js'
 import { createOrderRoutes } from './orders.js'
 import { createProductRoutes } from './products.js'
+import { createReferralRoutes } from './referrals.js'
 import { createR2Storage } from './storage.js'
 
 const port = Number(process.env.PORT || 4000)
@@ -23,8 +24,16 @@ const emailSendAttempts = new Map()
 
 if (!supabaseUrl || !supabaseKey) throw new Error('Set SUPABASE_URL and SUPABASE_SECRET_KEY in server/.env.')
 
-const asUser = (row) => row && ({ id: row.id, name: row.name, email: row.email, role: row.role, createdAt: row.created_at })
+const asUser = (row) => row && ({ id: row.id, name: row.name, email: row.email, role: row.role, createdAt: row.created_at, contactPhone: row.referral_phone || '', isReferralPartner: row.is_referral_partner === true, hasReferralWallet: Boolean(row.referred_by) })
 const hashToken = (token) => createHash('sha256').update(token).digest('hex')
+
+function normalizeReferralPhone(value) {
+  const digits = String(value || '').replace(/\D/g, '')
+  if (digits.length === 11 && digits.startsWith('0')) return `234${digits.slice(1)}`
+  if (digits.length === 10) return `234${digits}`
+  if (digits.length >= 12 && digits.length <= 15) return digits
+  return null
+}
 
 async function dbRequest(table, { method = 'GET', query = {}, body, returning = false, prefer } = {}) {
   const url = new URL(`/rest/v1/${table}`, supabaseUrl)
@@ -190,6 +199,7 @@ const storage = createR2Storage()
 const handleProducts = createProductRoutes({ dbRequest, send, readBody, requireRole, storage })
 const handleCart = createCartRoutes({ dbRequest, send, readBody, requireRole })
 const handleOrders = createOrderRoutes({ dbRequest, send, sendEmail: sendlibertyApiKey ? sendEmail : null, readBody, readRawBody, requireRole, frontendUrl, bachsApiKey, bachsWebhookSecret })
+const handleReferrals = createReferralRoutes({ dbRequest, send, sendEmail: sendlibertyApiKey ? sendEmail : null, readBody, requireRole, frontendUrl })
   
 const server = createServer(async (req, res) => {
   const origin = req.headers.origin
@@ -207,6 +217,7 @@ const server = createServer(async (req, res) => {
   const url = new URL(req.url || '/', `http://${req.headers.host || 'localhost'}`)
   try {
     if (await handleOrders(req, res, url)) return
+    if (await handleReferrals(req, res, url)) return
     if (await handleProducts(req, res, url)) return
     if (await handleCart(req, res, url)) return
     if (req.method === 'GET' && url.pathname === '/api/health') return send(res, 200, { ok: true })
@@ -216,12 +227,30 @@ const server = createServer(async (req, res) => {
       const name = typeof body.name === 'string' ? body.name.trim() : ''
       const email = typeof body.email === 'string' ? body.email.trim().toLowerCase() : ''
       const password = typeof body.password === 'string' ? body.password : ''
+      const referralCode = typeof body.referralCode === 'string' ? body.referralCode.trim().toLowerCase() : ''
+      const contactPhone = body.contactPhone ? normalizeReferralPhone(body.contactPhone) : null
       if (name.length < 2 || name.length > 100) return send(res, 400, { error: 'Enter a name between 2 and 100 characters.' })
       if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || email.length > 254) return send(res, 400, { error: 'Enter a valid email address.' })
       if (password.length < 8 || Buffer.byteLength(password, 'utf8') > 72) return send(res, 400, { error: 'Password must be at least 8 characters and no more than 72 bytes.' })
+      let referredBy = null
+      let referredSignupCashback = 0
+      if (referralCode) {
+        if (!contactPhone) return send(res, 400, { error: 'Enter a valid phone number to claim referral signup cashback.' })
+        if (!/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(referralCode) || referralCode.length > 40) return send(res, 400, { error: 'This referral link is invalid. Please check the link and try again.' })
+        const partners = await dbRequest('app_users', { query: {
+          select: 'id,referral_signup_cashback,referral_phone', referral_code: `eq.${referralCode}`, is_referral_partner: 'eq.true', role: 'eq.customer', limit: '1',
+        } })
+        referredBy = partners?.[0]?.id || null
+        if (!referredBy) return send(res, 400, { error: 'This referral link is no longer active. You can still create an account without it.' })
+        if (!partners[0].referral_phone) return send(res, 409, { error: 'This referral link is temporarily unavailable. Please ask the referrer to update their account details.' })
+        if (contactPhone === partners[0].referral_phone) return send(res, 400, { error: 'You cannot use your own contact number to register through this referral link.' })
+        const existingPhone = await dbRequest('app_users', { query: { select: 'id', referral_phone: `eq.${contactPhone}`, limit: '1' } })
+        if (existingPhone?.length) return send(res, 409, { error: 'This phone number is already linked to an account. Sign in or use your own number.' })
+        referredSignupCashback = Number(partners[0].referral_signup_cashback) || 0
+      }
       if (emailSendLimitReached(req.socket.remoteAddress || 'unknown')) return send(res, 429, { error: 'Too many email requests. Try again in an hour.' }, { 'Retry-After': '3600' })
       if (await findUserByEmail(email)) return send(res, 409, { error: 'An account with this email already exists.' })
-      const user = { id: randomUUID(), name, email, role: 'customer', email_verified: false, created_at: new Date().toISOString(), password_hash: await bcrypt.hash(password, 12) }
+      const user = { id: randomUUID(), name, email, role: 'customer', email_verified: false, referral_phone: contactPhone, referred_by: referredBy, referred_signup_cashback: referredSignupCashback, created_at: new Date().toISOString(), password_hash: await bcrypt.hash(password, 12) }
       await dbRequest('app_users', { method: 'POST', body: user })
       try {
         await createEmailToken(user, 'verify_email')
@@ -334,20 +363,39 @@ const server = createServer(async (req, res) => {
       const body = await readBody(req)
       const name = typeof body.name === 'string' ? body.name.trim() : ''
       if (name.length < 2 || name.length > 100) return send(res, 400, { error: 'Enter a name between 2 and 100 characters.' })
-      const rows = await dbRequest('app_users', { method: 'PATCH', query: { id: `eq.${session.user.id}`, select: '*' }, body: { name }, returning: true })
+      const profileUpdate = { name }
+      if (Object.prototype.hasOwnProperty.call(body, 'contactPhone')) {
+        const contactPhone = body.contactPhone ? normalizeReferralPhone(body.contactPhone) : null
+        if (body.contactPhone && !contactPhone) return send(res, 400, { error: 'Enter a valid phone number, including its country code.' })
+        const currentRows = await dbRequest('app_users', { query: { select: 'referral_phone', id: `eq.${session.user.id}`, limit: '1' } })
+        const existingContactPhone = currentRows?.[0]?.referral_phone || null
+        if (existingContactPhone && contactPhone !== existingContactPhone) return send(res, 409, { error: 'Your phone number is reserved for referral account protection and cannot be changed here. Contact support if it needs correction.' })
+        if (contactPhone) {
+          const existingPhone = await dbRequest('app_users', { query: { select: 'id', referral_phone: `eq.${contactPhone}`, id: `neq.${session.user.id}`, limit: '1' } })
+          if (existingPhone?.length) return send(res, 409, { error: 'This phone number is already linked to another account.' })
+        }
+        profileUpdate.referral_phone = contactPhone
+      }
+      const rows = await dbRequest('app_users', { method: 'PATCH', query: { id: `eq.${session.user.id}`, select: '*' }, body: profileUpdate, returning: true })
       return send(res, 200, { user: asUser(rows?.[0]) })
     }
 
     if (req.method === 'GET' && url.pathname === '/api/admin/customers') {
       if (!await requireRole(req, res, 'admin')) return
-      const customers = await dbRequest('app_users', { query: { select: 'id,name,email,created_at', role: 'eq.customer', order: 'created_at.desc' } })
-      return send(res, 200, { customers: (customers || []).map(asUser) })
+      const customers = await dbRequest('app_users', { query: {
+        select: 'id,name,email,created_at,is_referral_partner,referral_code,referral_commission_percent,referral_signup_cashback',
+        role: 'eq.customer', order: 'created_at.desc',
+      } })
+      return send(res, 200, { customers: (customers || []).map((row) => ({
+        ...asUser(row), referralCode: row.referral_code,
+        commissionPercent: Number(row.referral_commission_percent), signupCashback: row.referral_signup_cashback,
+      })) })
     }
 
     return send(res, 404, { error: 'Route not found.' })
   } catch (error) {
     if (error.status) return send(res, error.status, { error: error.message })
-    if (error.code === '23505') return send(res, 409, { error: 'An account with this email already exists.' })
+    if (error.code === '23505') return send(res, 409, { error: 'That value is already in use. Please refresh and try again.' })
     console.error(error)
     return send(res, 500, { error: 'Something went wrong. Please try again.' })
   }

@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { Link, NavLink, Outlet, useNavigate } from 'react-router-dom'
-import { LayoutDashboard, LoaderCircle, LogOut, Package, ShoppingCart, Store, Users, type LucideIcon } from 'lucide-react'
+import { LayoutDashboard, LoaderCircle, LogOut, Package, Percent, ShoppingCart, Store, Users, type LucideIcon } from 'lucide-react'
 import { Logo } from '@/components/Logo'
 import { Button } from '@/components/ui/button'
 import { useAuth } from '@/context/AuthContext'
@@ -12,6 +12,7 @@ const links: { to: string; label: string; icon: LucideIcon; tint: string; end?: 
   { to: '/admin/products', label: 'Products', icon: Package, tint: 'bg-[#ff9f0a]' },
   { to: '/admin/orders', label: 'Orders', icon: ShoppingCart, tint: 'bg-[#ff3b30]' },
   { to: '/admin/customers', label: 'Customers', icon: Users, tint: 'bg-[#0a84ff]' },
+  { to: '/admin/referrals', label: 'Referrals', icon: Percent, tint: 'bg-[#34c759]' },
 ]
 
 function Squircle({ icon: Icon, tint }: { icon: LucideIcon; tint: string }) {

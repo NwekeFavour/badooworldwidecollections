@@ -65,6 +65,7 @@ export default function OrderConfirmed() {
               </li>
             ))}
           </ul>
+          {!!order.cashbackUsed && <div className="mt-4 flex justify-between text-sm text-emerald-700"><span>Cashback used</span><span>−{formatNaira(order.cashbackUsed)}</span></div>}
           <div className="mt-5 flex justify-between border-t pt-5 font-bold">
             <span>Total</span>
             <span>{formatNaira(order.total)}</span>

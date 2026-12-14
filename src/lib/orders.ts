@@ -24,6 +24,7 @@ export interface Order {
   subtotal: number
   shipping: number
   total: number
+  cashbackUsed?: number
   status: OrderStatus
   paymentStatus: 'pending' | 'paid' | 'failed' | 'refunded'
   inventoryIssue: boolean
@@ -47,5 +48,11 @@ export function getOrder(id: string) {
 export function updateOrderStatus(id: string, status: OrderStatus) {
   return apiRequest<{ order: Order }>(`/api/admin/orders/${encodeURIComponent(id)}`, {
     method: 'PATCH', body: JSON.stringify({ status }),
+  }).then(({ order }) => order)
+}
+
+export function recordOrderRefund(id: string, refundReference: string) {
+  return apiRequest<{ order: Order }>(`/api/admin/orders/${encodeURIComponent(id)}/refund`, {
+    method: 'POST', body: JSON.stringify({ refundReference }),
   }).then(({ order }) => order)
 }

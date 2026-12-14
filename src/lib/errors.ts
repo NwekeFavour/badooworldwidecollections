@@ -22,7 +22,7 @@ export function userFriendlyError(value: unknown, fallback = 'We couldn’t comp
   if (/app_products|products migration/.test(lower)) {
     return 'The shop is being set up. Please try again shortly.'
   }
-  if (/app_users|app_sessions|app_email_tokens/.test(lower)) {
+  if (/app_users|app_sessions|app_email_tokens|app_wallet_transactions|app_referral_commissions/.test(lower)) {
     return 'Account services are temporarily unavailable. Please try again shortly.'
   }
   if (/sendliberty|resend|email delivery.*not configured|sendliberty_api_key/.test(lower)) {

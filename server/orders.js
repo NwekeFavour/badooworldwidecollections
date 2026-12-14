@@ -23,6 +23,7 @@ function orderEmail(order, job) {
     `Delivery address: ${addressText}`,
     ...itemLines,
     `Subtotal: ${formatMoney(order.subtotal)}`,
+    ...(order.cashback_redeemed ? [`Cashback used: -${formatMoney(order.cashback_redeemed)}`] : []),
     `Delivery: ${order.shipping ? formatMoney(order.shipping) : 'Free'}`,
     `Total paid: ${formatMoney(order.total)}`,
   ].join('\n')
@@ -42,7 +43,8 @@ function orderEmail(order, job) {
   const adminDetails = job.notification_type === 'payment_admin'
     ? `<p><strong>Customer:</strong> ${escapeHtml(order.customer_name)}<br><strong>Email:</strong> ${escapeHtml(order.email)}<br><strong>Phone:</strong> ${escapeHtml(order.phone)}</p><p><strong>Delivery address:</strong><br>${escapeHtml(addressText)}</p>`
     : ''
-  const html = `<div style="font-family:Arial,sans-serif;max-width:620px;margin:auto;color:#171717"><h2>${heading}</h2><p>${escapeHtml(intro)}</p>${adminDetails}<table style="width:100%;border-collapse:collapse;margin:20px 0">${itemHtml}</table><p>Subtotal: ${formatMoney(order.subtotal)}<br>Delivery: ${order.shipping ? formatMoney(order.shipping) : 'Free'}</p><p style="border-top:1px solid #ddd;padding-top:14px;font-size:18px"><strong>${job.notification_type === 'shipped_customer' ? 'Order total' : 'Total paid'}: ${formatMoney(order.total)}</strong></p><p>Delivery address: ${escapeHtml(addressText)}</p><p>Badoo Worldwide</p></div>`
+  const cashbackHtml = order.cashback_redeemed ? `<br>Cashback used: -${formatMoney(order.cashback_redeemed)}` : ''
+  const html = `<div style="font-family:Arial,sans-serif;max-width:620px;margin:auto;color:#171717"><h2>${heading}</h2><p>${escapeHtml(intro)}</p>${adminDetails}<table style="width:100%;border-collapse:collapse;margin:20px 0">${itemHtml}</table><p>Subtotal: ${formatMoney(order.subtotal)}${cashbackHtml}<br>Delivery: ${order.shipping ? formatMoney(order.shipping) : 'Free'}</p><p style="border-top:1px solid #ddd;padding-top:14px;font-size:18px"><strong>${job.notification_type === 'shipped_customer' ? 'Order total' : 'Total paid'}: ${formatMoney(order.total)}</strong></p><p>Delivery address: ${escapeHtml(addressText)}</p><p>Badoo Worldwide</p></div>`
   const text = `${heading}\n\n${intro}\n\n${detailsText}\n\nBadoo Worldwide`
   return { to: job.recipient, subject, html, text }
 }
@@ -77,6 +79,7 @@ function mapOrder(row) {
     subtotal: row.subtotal,
     shipping: row.shipping,
     total: row.total,
+    cashbackUsed: row.cashback_redeemed || 0,
     status: row.status,
     paymentStatus: row.payment_status,
     inventoryIssue: row.inventory_issue === true,
@@ -155,7 +158,6 @@ export function createOrderRoutes({ dbRequest, send, sendEmail, readBody, readRa
       throw fail(400, 'Please check your contact and delivery details and try again.')
     }
     if (!Array.isArray(body.items) || body.items.length < 1 || body.items.length > 50) throw fail(400, 'Your cart is empty or has too many items.')
-    if (!bachsApiKey) throw fail(503, 'Online payment is not configured yet. Please contact the store.')
     await releaseStaleReservations()
 
     const normalized = body.items.map((item) => {
@@ -190,6 +192,21 @@ export function createOrderRoutes({ dbRequest, send, sendEmail, readBody, readRa
     const subtotal = items.reduce((sum, item) => sum + item.price * item.qty, 0)
     const shipping = subtotal >= FREE_SHIPPING_THRESHOLD ? 0 : SHIPPING_FEE
     const total = subtotal + shipping
+    let referralPartnerId = null
+    let referralCommissionPercent = 0
+    const referredUsers = await dbRequest('app_users', { query: {
+      select: 'referred_by', id: `eq.${session.user.id}`, limit: '1',
+    } })
+    const referredBy = referredUsers?.[0]?.referred_by
+    if (referredBy) {
+      const referralPartners = await dbRequest('app_users', { query: {
+        select: 'id,referral_commission_percent', id: `eq.${referredBy}`, is_referral_partner: 'eq.true', limit: '1',
+      } })
+      if (referralPartners?.[0]) {
+        referralPartnerId = referralPartners[0].id
+        referralCommissionPercent = Number(referralPartners[0].referral_commission_percent) || 0
+      }
+    }
     const id = randomUUID()
     const orderNumber = `BDW-${Date.now().toString(36).toUpperCase()}-${randomUUID().slice(0, 6).toUpperCase()}`
     const now = new Date().toISOString()
@@ -198,14 +215,47 @@ export function createOrderRoutes({ dbRequest, send, sendEmail, readBody, readRa
     const rows = await dbRequest('app_orders', { method: 'POST', returning: true, body: {
       id, order_number: orderNumber, user_id: session.user.id, customer_name: name, email, phone, city,
       shipping_address: { address, city, region, country }, items, subtotal, shipping, total,
+      cashback_redeemed: 0, referral_partner_id: referralPartnerId,
+      referral_commission_percent: referralCommissionPercent,
       status: 'Pending', payment_status: 'pending', payment_provider: 'bachs',
       payment_reference: orderNumber, created_at: now, updated_at: now,
     } })
+
+    const cashbackAmount = body.cashbackAmount ?? 0
+    if (!Number.isSafeInteger(cashbackAmount) || cashbackAmount < 0) {
+      throw fail(400, 'Enter a whole naira cashback amount of zero or more.')
+    }
+    if (cashbackAmount > 0) {
+      const redeemed = await dbRequest('rpc/app_redeem_order_cashback', {
+        method: 'POST', body: { p_order_number: orderNumber, p_user_id: session.user.id, p_requested_amount: cashbackAmount },
+      })
+      if (redeemed < 0) {
+        await dbRequest('app_orders', { method: 'PATCH', query: { id: `eq.${id}` }, body: { status: 'Cancelled', payment_status: 'failed', updated_at: new Date().toISOString() } })
+        throw fail(409, 'Your wallet changed. Refresh your wallet balance and try checkout again.')
+      }
+    }
 
     const reserved = await dbRequest('rpc/app_reserve_order_stock', { method: 'POST', body: { p_order_number: orderNumber } })
     if (reserved !== true) {
       await dbRequest('app_orders', { method: 'PATCH', query: { id: `eq.${id}` }, body: { status: 'Cancelled', payment_status: 'failed', updated_at: new Date().toISOString() } })
       throw fail(409, 'Stock changed while you were checking out. Please review your cart and try again.')
+    }
+
+    const latestOrder = await dbRequest('app_orders', { query: { select: 'total,cashback_redeemed', order_number: `eq.${orderNumber}`, limit: '1' } })
+    const amountDue = latestOrder?.[0]?.total ?? total
+    if (amountDue === 0) {
+      const confirmed = await dbRequest('rpc/app_confirm_wallet_order', { method: 'POST', body: { p_order_number: orderNumber } })
+      if (confirmed !== true) {
+        await dbRequest('rpc/app_release_order_stock', { method: 'POST', body: { p_order_number: orderNumber, p_checkout_id: null } }).catch(() => {})
+        throw fail(409, 'We could not complete the order with your wallet. Your cashback has been returned; please try again.')
+      }
+      const order = mapOrder({ ...rows?.[0], total: amountDue, cashback_redeemed: latestOrder?.[0]?.cashback_redeemed || 0, status: 'Paid', payment_status: 'paid' })
+      send(res, 201, { order, checkoutUrl: null, paid: true })
+      return true
+    }
+    if (!bachsApiKey) {
+      await dbRequest('rpc/app_release_order_stock', { method: 'POST', body: { p_order_number: orderNumber, p_checkout_id: null } }).catch(() => {})
+      throw fail(503, 'Online payment is not configured yet. Please contact the store.')
     }
 
     let checkoutResponse
@@ -215,7 +265,7 @@ export function createOrderRoutes({ dbRequest, send, sendEmail, readBody, readRa
         method: 'POST',
         headers: { Authorization: `Bearer ${bachsApiKey}`, 'Content-Type': 'application/json', 'Idempotency-Key': `order-${id}` },
         body: JSON.stringify({
-          pricing: { currency: 'NGN', amount: String(total) },
+          pricing: { currency: 'NGN', amount: String(amountDue) },
           customer: { email, name, phone_number: phone },
           payment_method_types: [paymentMethod === 'transfer' ? 'NGN_BANK_TRANSFER' : 'NGN_CARD'],
           reference: orderNumber,
@@ -241,7 +291,7 @@ export function createOrderRoutes({ dbRequest, send, sendEmail, readBody, readRa
       await dbRequest('rpc/app_release_order_stock', { method: 'POST', body: { p_order_number: orderNumber, p_checkout_id: null } }).catch(() => {})
       throw error
     }
-    send(res, 201, { order: mapOrder(rows?.[0]), checkoutUrl: payment.checkout_url })
+    send(res, 201, { order: mapOrder({ ...rows?.[0], total: amountDue, cashback_redeemed: latestOrder?.[0]?.cashback_redeemed || 0 }), checkoutUrl: payment.checkout_url })
     return true
   }
 
@@ -307,12 +357,27 @@ export function createOrderRoutes({ dbRequest, send, sendEmail, readBody, readRa
       send(res, 200, { orders: (rows || []).map(mapOrder) })
       return true
     }
+    const refundMatch = url.pathname.match(/^\/api\/admin\/orders\/([A-Za-z0-9-]+)\/refund$/)
+    if (req.method === 'POST' && refundMatch) {
+      if (!await requireRole(req, res, 'admin')) return true
+      const body = await readBody(req)
+      const refundReference = typeof body.refundReference === 'string' ? body.refundReference.trim() : ''
+      if (!refundReference || refundReference.length > 120) throw fail(400, 'Enter the payment provider refund reference after issuing the refund.')
+      const rows = await dbRequest('app_orders', {
+        method: 'PATCH', returning: true,
+        query: { order_number: `eq.${refundMatch[1]}`, payment_status: 'eq.paid', select: '*' },
+        body: { status: 'Cancelled', payment_status: 'refunded', refund_reference: refundReference, updated_at: new Date().toISOString() },
+      })
+      if (!rows?.[0]) throw fail(409, 'Only paid orders can be recorded as refunded. Refresh orders and check the payment status.')
+      send(res, 200, { order: mapOrder(rows[0]) })
+      return true
+    }
     const adminMatch = url.pathname.match(/^\/api\/admin\/orders\/([A-Za-z0-9-]+)$/)
     if (req.method === 'PATCH' && adminMatch) {
       if (!await requireRole(req, res, 'admin')) return true
       const body = await readBody(req)
       if (!adminOrderStatuses.includes(body.status)) throw fail(400, 'Payment status is updated automatically. Choose a shipping or cancellation status instead.')
-      const current = await dbRequest('app_orders', { query: { select: 'status,payment_status', order_number: `eq.${adminMatch[1]}`, limit: '1' } })
+      const current = await dbRequest('app_orders', { query: { select: 'status,payment_status,order_number', order_number: `eq.${adminMatch[1]}`, limit: '1' } })
       if (!current?.[0]) throw fail(404, 'We could not find that order.')
       if (['Shipped', 'Delivered'].includes(body.status) && current[0].payment_status !== 'paid') throw fail(409, 'This order must be paid before it can be shipped or delivered.')
       const allowedNextStatuses = {
@@ -320,6 +385,13 @@ export function createOrderRoutes({ dbRequest, send, sendEmail, readBody, readRa
         Shipped: ['Delivered', 'Cancelled'], Delivered: [], Cancelled: [],
       }
       if (!allowedNextStatuses[current[0].status]?.includes(body.status)) throw fail(409, 'This order cannot be moved to that status.')
+      if (body.status === 'Cancelled' && current[0].payment_status !== 'paid') {
+        await dbRequest('rpc/app_release_order_stock', { method: 'POST', body: { p_order_number: current[0].order_number, p_checkout_id: null } })
+        const cancelled = await dbRequest('app_orders', { query: { select: '*', order_number: `eq.${adminMatch[1]}`, limit: '1' } })
+        if (!cancelled?.[0]) throw fail(404, 'We could not find that order.')
+        send(res, 200, { order: mapOrder(cancelled[0]) })
+        return true
+      }
       const rows = await dbRequest('app_orders', { method: 'PATCH', returning: true, query: { order_number: `eq.${adminMatch[1]}`, select: '*' }, body: { status: body.status, updated_at: new Date().toISOString() } })
       if (!rows?.[0]) throw fail(404, 'We could not find that order.')
       send(res, 200, { order: mapOrder(rows[0]) })

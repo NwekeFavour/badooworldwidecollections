@@ -17,7 +17,7 @@ export const toProduct = (row) => row && ({
   id: row.id, slug: row.slug, name: row.name, description: row.description, category: row.category,
   price: row.price, compareAt: row.compare_at, sizes: row.sizes, availableColors: row.available_colors ?? [], images: row.images, image: row.images?.[0] ?? null,
   stock: row.stock, badge: row.badge, status: row.status, createdAt: row.created_at, updatedAt: row.updated_at,
-})
+})  
 
 export function slugify(text) {
   return text.toLowerCase().normalize('NFKD').replace(/[\u0300-\u036f]/g, '')

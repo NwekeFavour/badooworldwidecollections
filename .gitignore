@@ -20,6 +20,9 @@ supabase/migrations/*
 !supabase/migrations/20261211020000_order_stock_reservations.sql
 !supabase/migrations/20261211030000_order_email_notifications.sql
 !supabase/migrations/20261211040000_clear_cart_after_payment.sql
+!supabase/migrations/20261213000000_referrals_wallet.sql
+!supabase/migrations/20261214000000_custom_cashback_redemption.sql
+!supabase/migrations/20261215000000_referral_fraud_and_settlement_controls.sql
 *.local
 server/.env
 # Editor directories and files

@@ -3,7 +3,7 @@ import { toast } from 'sonner'
 import { OrderStatusBadge } from '@/components/OrderStatusBadge'
 import { Card } from '@/components/ui/card'
 import { NativeSelect } from '@/components/ui/input'
-import { adminOrderStatuses, getAdminOrders, orderStatuses, updateOrderStatus, type Order, type OrderStatus } from '@/lib/orders'
+import { adminOrderStatuses, getAdminOrders, orderStatuses, recordOrderRefund, updateOrderStatus, type Order, type OrderStatus } from '@/lib/orders'
 import { cn, formatDate, formatNaira } from '@/lib/utils'
 
 export default function AdminOrders() {
@@ -22,6 +22,18 @@ export default function AdminOrders() {
       toast.success('Order updated')
     } catch (error) {
       toast.error('Could not update order', { description: error instanceof Error ? error.message : 'Please try again.' })
+    }
+  }
+
+  async function recordRefund(order: Order) {
+    const refundReference = window.prompt('Enter the payment provider refund reference after you have refunded this payment:')?.trim()
+    if (!refundReference) return
+    try {
+      const updated = await recordOrderRefund(order.id, refundReference)
+      setOrders((current) => current.map((item) => item.id === order.id ? updated : item))
+      toast.success('Refund recorded. Related referral commission and cashback were adjusted.')
+    } catch (error) {
+      toast.error('Could not record refund', { description: error instanceof Error ? error.message : 'Please try again.' })
     }
   }
 
@@ -100,6 +112,7 @@ export default function AdminOrders() {
                         return <option key={s} value={s} disabled={!canSelect}>{s}</option>
                       })}
                     </NativeSelect>
+                    {o.paymentStatus === 'paid' && <button type="button" onClick={() => void recordRefund(o)} className="mt-2 block text-xs font-semibold text-destructive hover:underline">Record completed refund</button>}
                   </td>
                 </tr>
               ))}
