@@ -59,7 +59,11 @@ export async function normaliseImage(input, { width = IMAGE_WIDTH, height = IMAG
     .png({ compressionLevel: 1 })
     .toBuffer()
 
-  return sharp({ create: { width, height, channels: 3, background } })
+  const canvas = transparent
+    ? { width, height, channels: 4, background: { r: 0, g: 0, b: 0, alpha: 0 } }
+    : { width, height, channels: 3, background }
+
+  return sharp({ create: canvas })
     .composite([{ input: inner, gravity: 'centre' }])
     .webp({ quality: 86 })
     .toBuffer()

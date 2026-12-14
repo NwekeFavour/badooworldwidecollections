@@ -18,16 +18,17 @@ export function ProductArt({ product, className }: { product: Product; className
   return (
     <div
       className={cn('relative aspect-[4/5] overflow-hidden rounded-[28px] bg-white', className)}
+      style={{ backgroundImage: `linear-gradient(165deg, ${product.colors[0]}1f, ${product.colors[0]}0a)` }}
       role="img"
       aria-label={product.name}
     >
       {product.image ? (
         <img
-          src={product.image}
-          alt=""
-          loading="lazy"
-          className="absolute inset-0 size-full object-contain p-[6%] drop-shadow-[0_12px_20px_rgba(0,0,0,0.12)]"
-        />
+  src={product.image}
+  alt=""
+  loading="lazy"
+  className="absolute inset-0 size-full object-contain p-[6%] mix-blend-multiply"
+/>
       ) : (
         <>
           <div className="absolute left-1/2 top-1/2 aspect-square w-[62%] -translate-x-1/2 -translate-y-1/2 rounded-full bg-white/70 blur-[1px]" />

@@ -12,6 +12,7 @@ import { apiRequest } from '@/context/AuthContext'
 import { useProducts, productFromApi } from '@/context/ProductContext'
 import { categoryLabel, type Category, type Product } from '@/data/products'
 import { uploadProductImage } from '@/lib/products'
+import { removeImageBackground } from '@/lib/removeBackground'
 import { colorSwatch } from '@/lib/colors'
 import { formatNaira } from '@/lib/utils'
 
@@ -55,6 +56,7 @@ export default function AdminProducts() {
   const [imagesChanged, setImagesChanged] = useState(false)
   const [loading, setLoading] = useState(true)
   const [saving, setSaving] = useState(false)
+  const [processingImages, setProcessingImages] = useState(false)
   const [deleting, setDeleting] = useState<string | null>(null)
   const [error, setError] = useState<string | null>(null)
   const { refresh: refreshStorefront } = useProducts()
@@ -115,7 +117,10 @@ export default function AdminProducts() {
     }
     setSaving(true)
     try {
-      const uploaded = await Promise.all(selectedImages.map(uploadProductImage))
+      setProcessingImages(true)
+      const processedImages = await Promise.all(selectedImages.map(removeImageBackground))
+      setProcessingImages(false)
+      const uploaded = await Promise.all(processedImages.map(uploadProductImage))
       const body: Record<string, unknown> = {
         name: draft.name.trim(),
         category: draft.category,
@@ -142,7 +147,10 @@ export default function AdminProducts() {
       await Promise.all([loadProducts(), refreshStorefront()])
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : 'Could not save product.')
-    } finally { setSaving(false) }
+    } finally {
+      setSaving(false)
+      setProcessingImages(false)
+    }
   }
 
   async function confirmDelete(product: Product) {
@@ -307,7 +315,7 @@ export default function AdminProducts() {
             </div>
             {error && <p role="alert" className="text-sm text-destructive sm:col-span-2">{error}</p>}
             <Button type="submit" size="lg" className="w-full sm:col-span-2" disabled={saving}>
-              {saving && <LoaderCircle className="animate-spin" />}{saving ? 'Saving product…' : editing ? 'Save changes' : 'Create product'}
+              {saving && <LoaderCircle className="animate-spin" />}{saving ? (processingImages ? 'Removing backgrounds…' : 'Saving product…') : editing ? 'Save changes' : 'Create product'}
             </Button>
           </form>
         </DialogContent>

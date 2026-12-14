@@ -1,5 +1,5 @@
 import { Link, NavLink, Outlet, ScrollRestoration } from 'react-router-dom'
-import { Home, Search, ShoppingBag, Store, User, type LucideIcon } from 'lucide-react'
+import { Home, MessageCircle, Search, ShoppingBag, Store, User, type LucideIcon } from 'lucide-react'
 import { Logo } from '@/components/Logo'
 import { useAuth } from '@/context/AuthContext'
 import { useCart } from '@/context/CartContext'
@@ -155,6 +155,24 @@ function Footer() {
   )
 }
 
+function WhatsAppSupportButton() {
+  const phone = '2349129174867'
+  const message = encodeURIComponent('Hello, I need help with Badoo Worldwide.')
+
+  return (
+    <a
+      href={`https://wa.me/${phone}?text=${message}`}
+      target="_blank"
+      rel="noopener noreferrer"
+      className="fixed bottom-24 right-4 z-40 inline-flex h-12 items-center gap-2 rounded-full bg-[#25D366] px-4 text-sm font-bold text-white shadow-lg transition-transform hover:-translate-y-0.5 lg:bottom-6 lg:right-6"
+      aria-label="Contact admin on WhatsApp"
+    >
+      <MessageCircle className="size-5" />
+      <span className="hidden sm:inline">Need help?</span>
+    </a>
+  )
+}
+
 export function StoreLayout() {
   return (
     <div className="flex min-h-svh flex-col">
@@ -164,6 +182,7 @@ export function StoreLayout() {
       </main>
       <Footer />
       <TabBar />
+      <WhatsAppSupportButton />
       <ScrollRestoration />
     </div>
   )

@@ -145,6 +145,13 @@ test('admin routes need an admin session', async () => {
   }
 })
 
+test('verify-payment route is available but not implemented', async () => {
+  const path = `/api/admin/orders/${randomUUID()}/verify-payment`
+  assert.equal((await call(path, { method: 'POST' })).status, 401)
+  assert.equal((await call(path, { method: 'POST', token: CUSTOMER })).status, 403)
+  assert.equal((await call(path, { method: 'POST', token: ADMIN })).status, 501)
+})
+
 test('upload: rejects wrong type, junk, and tiny images', async () => {
   assert.equal((await call('/api/admin/uploads', { method: 'POST', token: ADMIN, headers: { 'Content-Type': 'text/plain' }, body: 'hi' })).status, 415)
   assert.equal((await call('/api/admin/uploads', { method: 'POST', token: ADMIN, headers: { 'Content-Type': 'image/jpeg' }, body: 'not an image' })).status, 400)

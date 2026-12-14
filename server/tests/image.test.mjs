@@ -7,6 +7,10 @@ const px = async (buffer, x, y) => {
   const data = await sharp(buffer).extract({ left: x, top: y, width: 1, height: 1 }).removeAlpha().raw().toBuffer()
   return [data[0], data[1], data[2]]
 }
+const alphaAt = async (buffer, x, y) => {
+  const data = await sharp(buffer).extract({ left: x, top: y, width: 1, height: 1 }).ensureAlpha().raw().toBuffer()
+  return data[3]
+}
 const isDark = ([r, g, b]) => r < 80 && g < 80 && b < 80
 const isLight = ([r, g, b]) => r > 225 && g > 225 && b > 225
 
@@ -42,13 +46,13 @@ test('same product at a different position and zoom normalises to the same frami
   }
 })
 
-test('transparent PNG cut-out is placed on the neutral grey canvas', async () => {
+test('transparent PNG cut-out preserves transparency', async () => {
   const cutout = await sharp({ create: { width: 1200, height: 1200, channels: 4, background: { r: 0, g: 0, b: 0, alpha: 0 } } })
     .composite([{ input: { create: { width: 500, height: 700, channels: 3, background: '#d00000' } }, left: 300, top: 200 }])
     .png().toBuffer()
   const out = await normaliseImage(cutout)
-  const [r, g, b] = await px(out, 5, 5)
-  assert.ok(Math.abs(r - 239) < 6 && Math.abs(g - 239) < 6 && Math.abs(b - 239) < 6, `corner is grey, got ${[r, g, b]}`)
+  assert.equal((await sharp(out).metadata()).hasAlpha, true)
+  assert.equal(await alphaAt(out, 5, 5), 0)
   const [cr, cg] = await px(out, 500, 625)
   assert.ok(cr > 180 && cg < 60, 'product is red at the centre')
 })

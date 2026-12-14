@@ -3,7 +3,7 @@ import { createHmac, timingSafeEqual, randomUUID } from 'node:crypto'
 const fail = (status, message) => Object.assign(new Error(message), { status })
 const adminOrderStatuses = ['Shipped', 'Delivered', 'Cancelled']
 const FREE_SHIPPING_THRESHOLD = 100000
-const SHIPPING_FEE = 3500
+const SHIPPING_FEE = 3000
 const formatMoney = (amount) => `₦${Number(amount || 0).toLocaleString('en-NG')}`
 const escapeHtml = (value) => String(value ?? '').replace(/[&<>"']/g, (character) => ({
   '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;',
@@ -355,6 +355,12 @@ export function createOrderRoutes({ dbRequest, send, sendEmail, readBody, readRa
       if (!await requireRole(req, res, 'admin')) return true
       const rows = await dbRequest('app_orders', { query: { select: '*', order: 'created_at.desc', limit: '500' } })
       send(res, 200, { orders: (rows || []).map(mapOrder) })
+      return true
+    }
+    const verifyPaymentMatch = url.pathname.match(/^\/api\/admin\/orders\/([A-Za-z0-9-]+)\/verify-payment$/)
+    if (req.method === 'POST' && verifyPaymentMatch) {
+      if (!await requireRole(req, res, 'admin')) return true
+      send(res, 501, { error: 'Payment verification is not implemented.' })
       return true
     }
     const refundMatch = url.pathname.match(/^\/api\/admin\/orders\/([A-Za-z0-9-]+)\/refund$/)
