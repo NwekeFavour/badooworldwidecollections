@@ -60,7 +60,7 @@ Set `BACHS_API_KEY` and `BACHS_WEBHOOK_SECRET` in `server/.env`. Sandbox API key
 - `GET /api/admin/customers` returns customer records to admins only.
 - `GET /api/wallet` returns the signed-in customer's cashback balance and recent activity.
 - `GET /api/referrals/me` returns a referral partner's link, invited customers, and recorded commissions.
-- `GET /api/admin/referrals`, `PATCH /api/admin/customers/:id/referral`, and `POST /api/admin/referrals/settle` manage partner settings and manual settlement records.
+- `GET /api/admin/referrals`, `PATCH /api/admin/customers/:id/referral`, and `POST /api/admin/referrals/settle` manage partner settings and manual settlement records.      
 
 Admins can promote a customer to referral partner, set their percentage on each referred customer's paid order, and set a fixed signup cashback amount for new customers who register through that link. Referral links use `/<first-name>/register`; duplicate first names receive a numeric suffix. Signup cashback is credited to the new customer's wallet once their email is verified. The wallet can be applied at checkout. Referral commission is tracked on merchandise after cashback is deducted and excludes delivery; the admin records manual settlement in the Referrals area, which does not initiate a payout.
 
