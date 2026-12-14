@@ -38,7 +38,7 @@ const promises = [
 const tileLayout: Record<Category, string> = {
   Apparel: "col-span-2 lg:row-span-2 min-h-[22rem]",
   Cap: "min-h-44",
-  Tops: "min-h-44",
+  Tops: "lg:col-span-1 col-span-2 min-h-44",
   Jerseys: "col-span-2 min-h-44",
   Footwear: "min-h-44",
   Bags: "min-h-44",
