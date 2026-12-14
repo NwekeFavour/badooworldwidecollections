@@ -2,7 +2,7 @@
 import { normaliseImage } from './image.js'
 
 // Edit this list if you add or rename categories (keep it in sync with the storefront).
-export const CATEGORIES = ['Apparel']
+export const CATEGORIES = ['Apparel', 'Cap', 'Tops', 'Jerseys', 'Footwear', 'Bags', 'Accessories']
 const STATUSES = ['draft', 'active', 'archived']
 const BADGES = ['New', 'Sale']
 const SORTS = { newest: 'created_at.desc', 'price-asc': 'price.asc', 'price-desc': 'price.desc' }
@@ -146,7 +146,7 @@ export function createProductRoutes({ dbRequest, send, readBody, requireRole, st
     const q = url.searchParams
     const limit = Math.min(Math.max(parseInt(q.get('limit') ?? '24', 10) || 24, 1), 100)
     const offset = Math.max(parseInt(q.get('offset') ?? '0', 10) || 0, 0)
-    const query = { select: '*', order: SORTS[q.get('sort')] ?? SORTS.newest, limit: String(limit + 1), offset: String(offset), category: 'eq.Apparel' }
+    const query = { select: '*', order: SORTS[q.get('sort')] ?? SORTS.newest, limit: String(limit + 1), offset: String(offset) }
     if (adminView) {
       if (STATUSES.includes(q.get('status'))) query.status = `eq.${q.get('status')}`
     } else {
@@ -230,7 +230,7 @@ export function createProductRoutes({ dbRequest, send, readBody, requireRole, st
     }
     let match = req.method === 'GET' && pathname.match(/^\/api\/products\/([a-z0-9-]{1,80})$/)
     if (match) {
-      const rows = await productDbRequest('app_products', { query: { select: '*', slug: `eq.${match[1]}`, status: 'eq.active', category: 'eq.Apparel', limit: '1' } })
+      const rows = await productDbRequest('app_products', { query: { select: '*', slug: `eq.${match[1]}`, status: 'eq.active', limit: '1' } })
       if (!rows?.[0]) send(res, 404, { error: 'Product not found.' })
       else send(res, 200, { product: toProduct(rows[0]) }, publicCache)
       return true

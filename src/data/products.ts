@@ -1,7 +1,8 @@
-export type Category = 'Apparel' | 'Footwear' | 'Bags' | 'Accessories'
+export type Category = 'Apparel' | 'Cap' | 'Tops' | 'Jerseys' | 'Footwear' | 'Bags' | 'Accessories'
 
 export const categoryLabel: Record<Category, string> = {
-  Apparel: 'T-Shirts', Footwear: 'Footwear', Bags: 'Bags', Accessories: 'Accessories',
+  Apparel: 'T-Shirts', Cap: 'Caps', Tops: 'Tops', Jerseys: 'Jerseys',
+  Footwear: 'Footwear', Bags: 'Bags', Accessories: 'Accessories',
 }
 
 export type ProductIcon = 'shirt' | 'footprints' | 'bag' | 'watch' | 'glasses' | 'gem'
@@ -32,6 +33,9 @@ export interface Product {
 
 export const categories: { name: Category; blurb: string }[] = [
   { name: 'Apparel', blurb: 'Everyday tees in the fits and colors you want' },
+  { name: 'Cap', blurb: 'Caps for everyday wear' },
+  { name: 'Tops', blurb: 'Polos and everyday tops' },
+  { name: 'Jerseys', blurb: 'Match-day and casual jerseys' },
 ]
 
 const apparelSizes = ['XS', 'S', 'M', 'L', 'XL']

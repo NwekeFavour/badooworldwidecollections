@@ -37,6 +37,9 @@ const promises = [
 
 const tileLayout: Record<Category, string> = {
   Apparel: "col-span-2 lg:row-span-2 min-h-[22rem]",
+  Cap: "min-h-44",
+  Tops: "min-h-44",
+  Jerseys: "col-span-2 min-h-44",
   Footwear: "min-h-44",
   Bags: "min-h-44",
   Accessories: "col-span-2 min-h-44",
@@ -48,12 +51,18 @@ function CategoryTile({ name, blurb }: { name: Category; blurb: string }) {
   const sample = list[0];
   const fallbackIcon = {
     Apparel: "shirt",
+    Cap: "shirt",
+    Tops: "shirt",
+    Jerseys: "shirt",
     Footwear: "footprints",
     Bags: "bag",
     Accessories: "gem",
   } as const;
   const colors: Record<Category, [string, string]> = {
     Apparel: ["#64748b", "#334155"],
+    Cap: ["#f97316", "#c2410c"],
+    Tops: ["#ec4899", "#be185d"],
+    Jerseys: ["#14b8a6", "#0f766e"],
     Footwear: ["#3b82f6", "#1d4ed8"],
     Bags: ["#22c55e", "#15803d"],
     Accessories: ["#f59e0b", "#b45309"],

@@ -24,6 +24,9 @@ interface ApiProduct {
 
 const categoryColors: Record<Product['category'], [string, string]> = {
   Apparel: ['#64748b', '#334155'],
+  Cap: ['#f97316', '#c2410c'],
+  Tops: ['#ec4899', '#be185d'],
+  Jerseys: ['#14b8a6', '#0f766e'],
   Footwear: ['#3b82f6', '#1d4ed8'],
   Bags: ['#22c55e', '#15803d'],
   Accessories: ['#f59e0b', '#b45309'],
@@ -31,7 +34,7 @@ const categoryColors: Record<Product['category'], [string, string]> = {
 
 export function productFromApi(row: ApiProduct): Product {
   const preview = previewProducts.find((product) => product.slug === row.slug)
-  const icon = preview?.icon ?? ({ Apparel: 'shirt', Footwear: 'footprints', Bags: 'bag', Accessories: 'gem' } as const)[row.category]
+  const icon = preview?.icon ?? ({ Apparel: 'shirt', Cap: 'shirt', Tops: 'shirt', Jerseys: 'shirt', Footwear: 'footprints', Bags: 'bag', Accessories: 'gem' } as const)[row.category]
   return {
     id: row.id,
     slug: row.slug,
@@ -66,7 +69,7 @@ export function ProductProvider({ children }: { children: ReactNode }) {
   const refresh = useCallback(async () => {
     try {
       const { products: rows } = await apiRequest<{ products: ApiProduct[] }>('/api/products?limit=100')
-      setProducts(rows.filter((row) => row.category === 'Apparel').map(productFromApi))
+      setProducts(rows.filter((row) => ['Apparel', 'Cap', 'Tops', 'Jerseys'].includes(row.category)).map(productFromApi))
     } catch {
       // Keep the preview catalogue visible while the API or database is being configured.
     } finally {

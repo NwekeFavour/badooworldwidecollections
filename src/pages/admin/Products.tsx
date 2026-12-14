@@ -217,8 +217,13 @@ export default function AdminProducts() {
               <p className="text-xs text-muted-foreground">Generated from the product name; edit it here to customize.</p>
             </div>
             <div className="space-y-2">
-              <Label>Product type</Label>
-              <div className="flex h-10 items-center rounded-xl border border-emerald-200 bg-emerald-50 px-3 text-sm font-semibold text-emerald-900">T-Shirt</div>
+              <Label htmlFor="product-category">Product type</Label>
+              <NativeSelect id="product-category" value={draft.category} onChange={(event) => setField('category', event.target.value as Category)}>
+                <option value="Apparel">T-Shirt</option>
+                <option value="Cap">Cap</option>
+                <option value="Tops">Tops</option>
+                <option value="Jerseys">Jerseys</option>
+              </NativeSelect>
             </div>
             <div className="space-y-2">
               <Label htmlFor="product-price">Price (₦)</Label>
