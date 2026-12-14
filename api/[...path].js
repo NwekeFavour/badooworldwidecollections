@@ -1,6 +1,6 @@
-import { server } from '../server/server.js'
+import serverHandler from '../server/index.js'
 
 export default function handler(req, res) {
-  server.emit('request', req, res)
+  serverHandler(req, res)
 }
    

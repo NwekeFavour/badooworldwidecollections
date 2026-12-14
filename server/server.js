@@ -15,7 +15,12 @@ const supabaseKey = process.env.SUPABASE_SECRET_KEY || process.env.SUPABASE_SERV
 const sendlibertyApiKey = process.env.SENDLIBERTY_API_KEY
 const sendlibertyFrom = process.env.SENDLIBERTY_FROM
 const frontendUrl = (process.env.FRONTEND_URL || frontendOrigin).replace(/\/$/, '')
-const allowedFrontendOrigins = new Set([frontendOrigin, frontendUrl].map((value) => new URL(value).origin))
+const vercelOrigin = process.env.VERCEL_URL ? `https://${process.env.VERCEL_URL}` : null
+const allowedFrontendOrigins = new Set(
+  [frontendOrigin, frontendUrl, vercelOrigin]
+    .filter(Boolean)
+    .map((value) => new URL(value).origin),
+)
 const bachsApiKey = process.env.BACHS_API_KEY
 const bachsWebhookSecret = process.env.BACHS_WEBHOOK_SECRET
 const sessionDuration = 30 * 24 * 60 * 60 * 1000
