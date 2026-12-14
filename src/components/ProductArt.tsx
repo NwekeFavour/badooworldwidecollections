@@ -18,7 +18,6 @@ export function ProductArt({ product, className }: { product: Product; className
   return (
     <div
       className={cn('relative aspect-[4/5] overflow-hidden rounded-[28px] bg-white', className)}
-      style={{ backgroundImage: `linear-gradient(165deg, ${product.colors[0]}1f, ${product.colors[0]}0a)` }}
       role="img"
       aria-label={product.name}
     >
