@@ -401,7 +401,11 @@ const server = createServer(async (req, res) => {
   }
 })
 
-server.listen(port, () => console.info(`Auth API listening on http://localhost:${port}`))
+export { server }
+
+if (!process.env.VERCEL) {
+  server.listen(port, () => console.info(`Auth API listening on http://localhost:${port}`))
+}
 
 function shutdown() {
   server.close(() => process.exit(0))
