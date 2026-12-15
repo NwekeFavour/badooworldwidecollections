@@ -378,8 +378,17 @@ export default function AdminProducts() {
               )}
             </div>
             {error && <p role="alert" className="text-sm text-destructive sm:col-span-2">{error}</p>}
-            <Button type="submit" size="lg" className="w-full sm:col-span-2" disabled={saving}>
-              {saving && <LoaderCircle className="animate-spin" />}{saving ? (processingImages ? `Removing backgrounds…` : 'Saving product…') : editing ? 'Save changes' : 'Create product'}
+            <Button type="submit" size="lg" className="h-auto min-h-11 w-full whitespace-normal px-4 py-3 text-center sm:col-span-2" disabled={saving}>
+              {saving && <LoaderCircle className="size-4 shrink-0 animate-spin" />}
+              <span className="min-w-0 break-words">
+                {saving
+                  ? processingImages
+                    ? `Removing backgrounds… ${processingProgress}`
+                    : 'Saving product…'
+                  : editing
+                    ? 'Save changes'
+                    : 'Create product'}
+              </span>
             </Button>
           </form>
         </DialogContent>
