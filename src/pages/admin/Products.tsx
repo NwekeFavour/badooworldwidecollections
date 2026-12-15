@@ -7,6 +7,7 @@ import { Card } from '@/components/ui/card'
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/components/ui/dialog'
 import { Input, NativeSelect } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
+import { Checkbox } from '@/components/ui/checkbox'
 import { ProductArt } from '@/components/ProductArt'
 import { apiRequest } from '@/context/AuthContext'
 import { useProducts, productFromApi } from '@/context/ProductContext'
@@ -57,6 +58,9 @@ export default function AdminProducts() {
   const [loading, setLoading] = useState(true)
   const [saving, setSaving] = useState(false)
   const [processingImages, setProcessingImages] = useState(false)
+  const [removeBackgroundEnabled, setRemoveBackgroundEnabled] = useState(false)
+  const [preserveLightClothing, setPreserveLightClothing] = useState(false)
+  const [processingProgress, setProcessingProgress] = useState('')
   const [deleting, setDeleting] = useState<string | null>(null)
   const [error, setError] = useState<string | null>(null)
   const { refresh: refreshStorefront } = useProducts()
@@ -86,6 +90,9 @@ export default function AdminProducts() {
     setExistingImages([])
     setSelectedImages([])
     setImagesChanged(false)
+    setRemoveBackgroundEnabled(false)
+    setPreserveLightClothing(false)
+    setProcessingProgress('')
     setError(null)
     setOpen(true)
   }
@@ -104,6 +111,9 @@ export default function AdminProducts() {
     setExistingImages(product.images || (product.image ? [product.image] : []))
     setSelectedImages([])
     setImagesChanged(false)
+    setRemoveBackgroundEnabled(false)
+    setPreserveLightClothing(false)
+    setProcessingProgress('')
     setError(null)
     setOpen(true)
   }
@@ -117,9 +127,21 @@ export default function AdminProducts() {
     }
     setSaving(true)
     try {
-      setProcessingImages(true)
-      const processedImages = await Promise.all(selectedImages.map(removeImageBackground))
-      setProcessingImages(false)
+      let processedImages = selectedImages
+      if (removeBackgroundEnabled && selectedImages.length > 0) {
+        setProcessingImages(true)
+        processedImages = []
+        for (let index = 0; index < selectedImages.length; index += 1) {
+          setProcessingProgress(`Image ${index + 1} of ${selectedImages.length}`)
+          const processed = await removeImageBackground(selectedImages[index], (_key, current, total) => {
+            if (total > 0) setProcessingProgress(`Image ${index + 1} of ${selectedImages.length} — ${Math.round((current / total) * 100)}%`)
+          }, preserveLightClothing)
+          processedImages.push(processed)
+          await new Promise<void>((resolve) => window.setTimeout(resolve, 0))
+        }
+        setProcessingImages(false)
+        setProcessingProgress('')
+      }
       const uploaded = await Promise.all(processedImages.map(uploadProductImage))
       const body: Record<string, unknown> = {
         name: draft.name.trim(),
@@ -145,11 +167,18 @@ export default function AdminProducts() {
       setEditing(null)
       setSelectedImages([])
       await Promise.all([loadProducts(), refreshStorefront()])
+      toast.success(editing ? 'Product updated' : 'Product uploaded', {
+        description: `${draft.name.trim()} was saved successfully.`,
+      })
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : 'Could not save product.')
+      toast.error(editing ? 'Could not update product' : 'Could not upload product', {
+        description: cause instanceof Error ? cause.message : 'Please try again.',
+      })
     } finally {
       setSaving(false)
       setProcessingImages(false)
+      setProcessingProgress('')
     }
   }
 
@@ -296,6 +325,41 @@ export default function AdminProducts() {
                 event.target.value = ''
               }} />
               <p className="text-xs text-muted-foreground">JPEG, PNG, WebP, or AVIF; max 8MB each. Images are resized and stored in R2.</p>
+              {selectedImages.length > 0 && (
+                <div className="space-y-2">
+                  <label htmlFor="remove-background" className="flex items-start gap-2 rounded-xl border border-neutral-200 bg-white p-3 text-sm">
+                    <Checkbox
+                      id="remove-background"
+                      checked={removeBackgroundEnabled}
+                      onCheckedChange={(checked) => setRemoveBackgroundEnabled(checked === true)}
+                      className="mt-0.5"
+                    />
+                    <span>
+                      <span className="block font-semibold text-neutral-900">Remove photo backgrounds</span>
+                      <span className="block text-xs text-muted-foreground">Only enable this for photos with a distracting background.</span>
+                    </span>
+                  </label>
+                  {removeBackgroundEnabled && (
+                    <>
+                      <label htmlFor="preserve-light-clothing" className="flex items-start gap-2 rounded-xl border border-neutral-200 bg-white p-3 text-sm">
+                        <Checkbox
+                          id="preserve-light-clothing"
+                          checked={preserveLightClothing}
+                          onCheckedChange={(checked) => setPreserveLightClothing(checked === true)}
+                          className="mt-0.5"
+                        />
+                        <span>
+                          <span className="block font-semibold text-neutral-900">Preserve white/light clothing</span>
+                          <span className="block text-xs text-muted-foreground">Keeps neutral light pixels opaque. It may also preserve a plain light backdrop.</span>
+                        </span>
+                      </label>
+                      <p role="status" className="rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900">
+                        Please be patient while we remove the background from the image. It usually takes about a minute.
+                      </p>
+                    </>
+                  )}
+                </div>
+              )}
               {(existingImages.length > 0 || selectedImages.length > 0) && (
                 <div className="flex flex-wrap gap-2 pt-1">
                   {existingImages.map((image) => (
@@ -315,7 +379,7 @@ export default function AdminProducts() {
             </div>
             {error && <p role="alert" className="text-sm text-destructive sm:col-span-2">{error}</p>}
             <Button type="submit" size="lg" className="w-full sm:col-span-2" disabled={saving}>
-              {saving && <LoaderCircle className="animate-spin" />}{saving ? (processingImages ? 'Removing backgrounds…' : 'Saving product…') : editing ? 'Save changes' : 'Create product'}
+              {saving && <LoaderCircle className="animate-spin" />}{saving ? (processingImages ? `Removing backgrounds…` : 'Saving product…') : editing ? 'Save changes' : 'Create product'}
             </Button>
           </form>
         </DialogContent>
