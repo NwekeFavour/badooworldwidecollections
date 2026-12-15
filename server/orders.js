@@ -1,4 +1,5 @@
 import { createHmac, timingSafeEqual, randomUUID } from 'node:crypto'
+import { emailLayout, escapeEmailHtml } from './email.js'
 
 const fail = (status, message) => Object.assign(new Error(message), { status })
 const adminOrderStatuses = ['Shipped', 'Delivered', 'Cancelled']
@@ -43,8 +44,19 @@ function orderEmail(order, job) {
   const adminDetails = job.notification_type === 'payment_admin'
     ? `<p><strong>Customer:</strong> ${escapeHtml(order.customer_name)}<br><strong>Email:</strong> ${escapeHtml(order.email)}<br><strong>Phone:</strong> ${escapeHtml(order.phone)}</p><p><strong>Delivery address:</strong><br>${escapeHtml(addressText)}</p>`
     : ''
-  const cashbackHtml = order.cashback_redeemed ? `<br>Cashback used: -${formatMoney(order.cashback_redeemed)}` : ''
-  const html = `<div style="font-family:Arial,sans-serif;max-width:620px;margin:auto;color:#171717"><h2>${heading}</h2><p>${escapeHtml(intro)}</p>${adminDetails}<table style="width:100%;border-collapse:collapse;margin:20px 0">${itemHtml}</table><p>Subtotal: ${formatMoney(order.subtotal)}${cashbackHtml}<br>Delivery: ${order.shipping ? formatMoney(order.shipping) : 'Free'}</p><p style="border-top:1px solid #ddd;padding-top:14px;font-size:18px"><strong>${job.notification_type === 'shipped_customer' ? 'Order total' : 'Total paid'}: ${formatMoney(order.total)}</strong></p><p>Delivery address: ${escapeHtml(addressText)}</p><p>Badoo Worldwide</p></div>`
+  const html = emailLayout({
+    title: heading,
+    preheader: intro,
+    content: `<h1 style="margin:0 0 12px;font-size:24px;line-height:1.25">${escapeEmailHtml(heading)}</h1>
+      <p style="margin:0 0 20px">${escapeEmailHtml(intro)}</p>
+      ${adminDetails}
+      <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="width:100%;border-collapse:collapse;margin:20px 0">${itemHtml}</table>
+      <p style="margin:0 0 6px">Subtotal: ${formatMoney(order.subtotal)}</p>
+      ${order.cashback_redeemed ? `<p style="margin:0 0 6px">Cashback used: -${formatMoney(order.cashback_redeemed)}</p>` : ''}
+      <p style="margin:0 0 16px">Delivery: ${order.shipping ? formatMoney(order.shipping) : 'Free'}</p>
+      <p style="margin:0;padding-top:14px;border-top:1px solid #e7e5e4;font-size:18px"><strong>${job.notification_type === 'shipped_customer' ? 'Order total' : 'Total paid'}: ${formatMoney(order.total)}</strong></p>
+      <p style="margin:20px 0 0"><strong>Delivery address</strong><br>${escapeEmailHtml(addressText)}</p>`,
+  })
   const text = `${heading}\n\n${intro}\n\n${detailsText}\n\nBadoo Worldwide`
   return { to: job.recipient, subject, html, text }
 }

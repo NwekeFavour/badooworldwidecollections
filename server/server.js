@@ -7,6 +7,7 @@ import { createOrderRoutes } from './orders.js'
 import { createProductRoutes } from './products.js'
 import { createReferralRoutes } from './referrals.js'
 import { createR2Storage } from './storage.js'
+import { emailLayout, escapeEmailHtml } from './email.js'
 
 const port = Number(process.env.PORT || 4000)
 const frontendOrigin = process.env.FRONTEND_ORIGIN || 'http://localhost:5173'
@@ -117,7 +118,17 @@ async function createEmailToken(user, purpose) {
   await sendEmail({
     to: user.email,
     subject,
-    html: `<div style="font-family:Arial,sans-serif;max-width:560px;margin:auto;color:#171717"><p>Hi ${name},</p><p>${intro}</p><p><a href="${link}">${action}</a></p><p>${plainIntro} If you did not request this, you can ignore this email.</p><p>Badoo Worldwide</p></div>`,
+    html: emailLayout({
+      title: subject,
+      preheader: intro,
+      content: `<p style="margin:0 0 16px">Hi ${name},</p>
+        <p style="margin:0 0 24px">${escapeEmailHtml(intro)}</p>
+        <p style="margin:0 0 24px">
+          <a href="${escapeEmailHtml(link)}" style="display:inline-block;padding:13px 20px;border-radius:999px;background:#171717;color:#ffffff;text-decoration:none;font-weight:700">${escapeEmailHtml(action)}</a>
+        </p>
+        <p style="margin:0 0 12px;font-size:13px;color:#57534e">${escapeEmailHtml(plainIntro)} If you did not request this, you can ignore this email.</p>
+        <p style="margin:20px 0 0;font-size:13px;color:#78716c">If the button does not work, copy and paste this link into your browser:<br><span style="word-break:break-all">${escapeEmailHtml(link)}</span></p>`,
+    }),
     text: `Hi ${user.name},\n\n${intro}\n\n${link}\n\n${plainIntro} If you did not request this, you can ignore this email.\n\nBadoo Worldwide`,
   })
   return tokenHash

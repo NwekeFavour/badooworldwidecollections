@@ -112,7 +112,7 @@ export default function AdminOrders() {
                         return <option key={s} value={s} disabled={!canSelect}>{s}</option>
                       })}
                     </NativeSelect>
-                    {o.paymentStatus === 'paid' && <button type="button" onClick={() => void recordRefund(o)} className="mt-2 block text-xs font-semibold text-destructive hover:underline">Record completed refund</button>}
+                    {o.paymentStatus === 'paid' && <button type="button" onClick={() => void recordRefund(o)} className="mt-2 block text-xs font-semibold text-destructive hover:underline">Mark payment as refunded</button>}
                   </td>
                 </tr>
               ))}

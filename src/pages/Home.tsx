@@ -26,7 +26,7 @@ const promises = [
   {
     icon: RotateCcw,
     title: "Free returns",
-    text: "Not quite right? Send it back within 14 days.",
+    text: "Not quite right? Send it back within 5 days.",
   },
   {
     icon: ShieldCheck,

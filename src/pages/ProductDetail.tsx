@@ -197,7 +197,7 @@ export default function ProductDetail() {
           <Card className="mt-8 divide-y">
             {[
               { icon: Truck, text: 'Free delivery on orders over ₦100,000' },
-              { icon: RotateCcw, text: 'Free returns within 14 days' },
+              { icon: RotateCcw, text: 'Free returns within 5 days' },
               { icon: ShieldCheck, text: 'Secure checkout' },
             ].map(({ icon: Icon, text }) => (
               <div key={text} className="flex items-center gap-3 px-5 py-3.5 text-sm">

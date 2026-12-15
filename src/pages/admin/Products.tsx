@@ -330,13 +330,27 @@ export default function AdminProducts() {
         <div className="overflow-x-auto">
           <table className="w-full min-w-[52rem] text-left text-sm">
             <thead className="border-b text-xs font-medium text-muted-foreground">
-              <tr><th className="px-5 py-3 font-semibold">Product</th><th className="px-5 py-3 font-semibold">Category</th><th className="px-5 py-3 font-semibold">Price</th><th className="px-5 py-3 font-semibold">Stock</th><th className="px-5 py-3 font-semibold">Status</th><th className="px-5 py-3 text-right font-semibold">Actions</th></tr>
+              <tr>
+                <th className="px-5 py-3 font-semibold">Product</th>
+                <th className="px-5 py-3 font-semibold">Category</th>
+                <th className="px-5 py-3 font-semibold">Price</th><th className="px-5 py-3 font-semibold">Stock</th>
+                <th className="px-5 py-3 font-semibold">Status</th>
+                <th className="px-5 py-3 text-right font-semibold">Actions</th>
+              </tr>
             </thead>
             <tbody className="divide-y">
               {loading && <tr><td colSpan={6} className="px-5 py-12 text-center text-muted-foreground"><LoaderCircle className="mr-2 inline size-4 animate-spin" />Loading products…</td></tr>}
               {!loading && filtered.map((product) => (
                 <tr key={product.id} className="hover:bg-black/[0.02]">
-                  <td className="px-5 py-3"><div className="flex items-center gap-3"><ProductArt product={product} className="w-11 rounded-lg" /><div><p className="font-semibold">{product.name}</p><p className="text-xs text-muted-foreground">{product.slug}</p></div></div></td>
+                  <td className="min-w-[14rem] px-5 py-3">
+                    <div className="flex min-w-0 items-center gap-3">
+                      <ProductArt product={product} className="w-11 shrink-0 rounded-lg" />
+                      <div className="min-w-0">
+                        <p className="truncate font-semibold" title={product.name}>{product.name}</p>
+                        <p className="truncate text-xs text-muted-foreground" title={product.slug}>{product.slug}</p>
+                      </div>
+                    </div>
+                  </td>
                   <td className="px-5 py-3 text-muted-foreground">{categoryLabel[product.category]}</td>
                   <td className="px-5 py-3 font-semibold">{formatNaira(product.price)}</td>
                   <td className="px-5 py-3"><Badge variant={product.stock <= 12 ? 'warning' : 'success'}>{product.stock <= 12 ? `Low · ${product.stock}` : `${product.stock} in stock`}</Badge></td>

@@ -1,3 +1,5 @@
+import { emailLayout, escapeEmailHtml } from './email.js'
+
 const fail = (status, message) => Object.assign(new Error(message), { status })
 const validUuid = (value) => typeof value === 'string' && /^[a-f\d-]{36}$/i.test(value)
 const userMap = (row) => ({ id: row.id, name: row.name, email: row.email, createdAt: row.created_at })
@@ -219,11 +221,20 @@ export function createReferralRoutes({ dbRequest, send, sendEmail, readBody, req
       const referralLink = `${frontendUrl}/${row.referral_code}/register`
       const subject = 'Your Badoo Worldwide referral partner details'
       const text = `Hi ${firstName},\n\nHere are your referral partner details. You will earn ${Number(row.referral_commission_percent)}% commission on every paid order placed by customers who register through your referral link.\n\nThose customers will receive ${Number(row.referral_signup_cashback).toLocaleString('en-NG')} naira cashback in their wallet after they verify their email.\n\nYour referral link: ${referralLink}\n\nBadoo Worldwide`
-      const html = `<div style="font-family:Arial,sans-serif;max-width:560px;margin:auto;color:#171717"><p>Hi ${escapeHtml(firstName)},</p><p>Your account is now set up as a referral partner.</p><p>You will earn <strong>${Number(row.referral_commission_percent)}%</strong> commission on every paid order placed by customers who register through your referral link.</p><p>Those customers will receive <strong>₦${Number(row.referral_signup_cashback).toLocaleString('en-NG')}</strong> cashback in their wallet after they verify their email.</p><p><a href="${escapeHtml(referralLink)}">${escapeHtml(referralLink)}</a></p><p>Badoo Worldwide</p></div>`
-      const htmlSafeCashback = Number(row.referral_signup_cashback).toLocaleString('en-NG')
-      const htmlWithSafeCurrency = `<div style="font-family:Arial,sans-serif;max-width:560px;margin:auto;color:#171717"><p>Hi ${escapeHtml(firstName)},</p><p>Here are your referral partner details.</p><p>You will earn <strong>${Number(row.referral_commission_percent)}%</strong> commission on every paid order placed by customers who register through your referral link.</p><p>Those customers will receive <strong>&#8358;${htmlSafeCashback}</strong> cashback in their wallet after they verify their email.</p><p><a href="${escapeHtml(referralLink)}">${escapeHtml(referralLink)}</a></p><p>Badoo Worldwide</p></div>`
+      const cashback = Number(row.referral_signup_cashback).toLocaleString('en-NG')
+      const html = emailLayout({
+        title: subject,
+        preheader: 'Your referral partner account is ready.',
+        content: `<p style="margin:0 0 16px">Hi ${escapeEmailHtml(firstName)},</p>
+          <p style="margin:0 0 16px">Your Badoo Worldwide referral partner account is now active.</p>
+          <p style="margin:0 0 8px"><strong>Commission:</strong> ${Number(row.referral_commission_percent)}% on every paid order from customers who register through your link.</p>
+          <p style="margin:0 0 24px"><strong>Signup cashback:</strong> ₦${cashback} for eligible referred customers after email verification.</p>
+          <p style="margin:0 0 8px;font-weight:700">Your referral link</p>
+          <p style="margin:0 0 24px"><a href="${escapeEmailHtml(referralLink)}" style="color:#171717;text-decoration:underline;word-break:break-all">${escapeEmailHtml(referralLink)}</a></p>
+          <p style="margin:0;font-size:13px;color:#57534e">Cashback and commission earnings are subject to the referral programme terms and settlement status.</p>`,
+      })
       try {
-        await sendEmail({ to: row.email, subject, html: htmlWithSafeCurrency, text })
+        await sendEmail({ to: row.email, subject, html, text })
       } catch (error) {
         emailSent = false
         console.error('Could not send referral partner details email:', error)
